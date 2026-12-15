@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>На двоих — Виталик и Саня</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script defer src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <nav>
+        <div class="brand">
+          <svg width="44" height="44" viewBox="0 0 44 44">
+            <path
+              fill="#515aea"
+              d="M3 19Q3 16 6 14L18 4Q22 1 26 4L38 14Q41 16 41 19V35Q41 41 35 41H9Q3 41 3 35Z"
+            />
+            <path
+              d="M14 23v2m16-2v2m-12 4q4 5 8 0"
+              fill="none"
+              stroke="white"
+              stroke-width="3"
+              stroke-linecap="round"
+            /></svg
+          >На двоих
+        </div>
+        <div class="people">
+          <img src="/v.svg" /><img src="/s.svg" /><b>Виталик и Саня</b>
+        </div>
+        <button
+          id="connect"
+          title="Подключить телефон"
+          aria-label="Подключить телефон"
+        >
+          <i data-icon="qr"></i>
+        </button>
+      </nav>
+    </header>
+    <main>
+      <div id="warning" role="alert" hidden></div>
+      <section class="hero">
+        <div class="intro">
+          <div class="label">Общий баланс</div>
+          <div class="total"><span id="balance">0.00</span> CHF</div>
+          <div class="status">
+            <i data-icon="check"></i><span id="state">Вы в расчёте</span>
+          </div>
+        </div>
+        <img src="/room.svg" class="room" alt="" />
+      </section>
+      <div class="grid">
+        <section class="panel">
+          <h2 id="heading">Новая операция</h2>
+          <form id="entry">
+            <div class="tabs" id="kinds">
+              <button type="button"><i data-icon="bag"></i>Расход</button
+              ><button type="button">
+                <i data-icon="transfer"></i>Возврат долга
+              </button>
+            </div>
+            <label id="what"
+              >Что купили?<input
+                id="title"
+                maxlength="100"
+                placeholder="Например, мусорные пакеты"
+                required
+            /></label>
+            <div class="pair">
+              <label
+                >Сумма<span class="money"
+                  ><input
+                    required
+                    inputmode="decimal"
+                    placeholder="0.00"
+                    id="amount"
+                  /><b>CHF</b></span
+                ></label
+              >
+              <label>Дата<input type="date" required id="date" /></label>
+            </div>
+            <div>
+              <span id="who">Кто оплатил?</span>
+              <div class="choice" id="payers">
+                <button type="button"><img src="/v.svg" />Виталик</button
+                ><button type="button"><img src="/s.svg" />Саня</button>
+              </div>
+            </div>
+            <label id="how"
+              >Как разделить?<select id="split">
+                <option value="half">Поровну (50/50)</option>
+                <option value="other">За другого</option>
+                <option value="custom">Своя доля</option>
+              </select></label
+            >
+            <label hidden id="extra"
+              ><span></span
+              ><input inputmode="decimal" id="share" placeholder="0.00"
+            /></label>
+            <div hidden id="preview"></div>
+            <button class="primary" id="save">＋ Добавить расход</button
+            ><button type="button" hidden id="cancel">Отменить</button>
+          </form>
+        </section>
+        <section class="panel history">
+          <div class="top">
+            <h2>История операций</h2>
+            <button id="filter">
+              <i data-icon="filter"></i><span>Все</span><i data-icon="down"></i>
+            </button>
+            <div id="menu" hidden>
+              <button>Все</button><button>Расходы</button
+              ><button>Возвраты</button>
+            </div>
+          </div>
+          <div id="list"></div>
+        </section>
+      </div>
+    </main>
+    <dialog>
+      <div class="top">
+        <h2 id="modalTitle"></h2>
+        <button id="close" aria-label="Закрыть">×</button>
+      </div>
+      <div id="content"></div>
+    </dialog>
+  </body>
+</html>
