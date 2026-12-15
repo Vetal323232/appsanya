@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "nested-cards",
+        "value": "*",
+        "files": [
+          "public/index.html"
+        ],
+        "createdAt": "2026-12-15T09:50:24.828Z",
+        "reason": "Codex review: form and history are sibling panels. Inner rounded elements are input controls, a segmented switch and a balance status label."
+      }
+    ]
+  }
+}

@@ -14,6 +14,7 @@
 }
 :root {
   --ink: #1d1e37;
+  --muted: #60647b;
   --blue: #5059e3;
   --line: #e5e6ed;
 }
@@ -194,7 +195,7 @@ form {
 }
 .tabs button {
   border: 0;
-  color: #70748a;
+  color: var(--muted);
   background: transparent;
   border-radius: 10px;
 }
@@ -218,7 +219,7 @@ select,
   margin-top: 7px;
 }
 input::placeholder {
-  color: #989bab;
+  color: var(--muted);
   font-weight: 500;
 }
 input:focus,
@@ -241,7 +242,7 @@ select:focus {
   position: absolute;
   right: 12px;
   top: 14px;
-  color: #83869a;
+  color: var(--muted);
 }
 #amount {
   padding-right: 51px;
@@ -289,7 +290,7 @@ select:focus {
 .empty {
   text-align: center;
   margin: 80px auto;
-  color: #797d92;
+  color: var(--muted);
   font-weight: 500;
 }
 .empty img {
@@ -329,7 +330,7 @@ select:focus {
 }
 small {
   display: block;
-  color: #757990;
+  color: var(--muted);
   margin-top: 4px;
   font-weight: 500;
 }
