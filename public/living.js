@@ -8,6 +8,7 @@ function sendFlat(op, data, message, again) {
   return commit({ action: "flat", actor: me(), op, data, rev }, message).then(
     (ok) => {
       if (ok && again) again();
+      return ok;
     },
   );
 }
@@ -87,7 +88,7 @@ function renderFlat() {
   const duo = node(root, "div", "flatGrid");
   apartment(node(duo, "section", "apartment"), w);
   const side = node(duo, "section", "panel flatSide");
-  head(side, "Моя неделя");
+  btn(head(side, "Моя неделя"), "Изменить", editSchedule, "smallButton");
   const mine = w.entries.filter((i) => i.owner === me());
   meter(
     side,
@@ -122,7 +123,20 @@ function taskLine(area, t) {
         { id: t.id, i: t.i },
         t.done ? "Снова в списке" : "Готово · +10 очков",
       );
-      if (ok && !t.done && currentPage === "home") celebrate();
+      if (ok && !t.done) {
+        if (currentPage === "home") celebrate();
+        const total = points(flat).length;
+        const finished = Flat.week(flat, t.id).entries.every((e) => e.done);
+        if (total % 10 === 0 || finished || total === 1)
+          toast(
+            total % 10 === 0
+              ? "Новый уровень · " + (1 + total / 10)
+              : finished
+                ? "Неделя закрыта · все дела выполнены!"
+                : "Награда · Чистый старт",
+          );
+        if (modal.open === false && area === $("content")) playerCard(t.owner);
+      }
     },
     "taskLine" + (t.done ? " complete" : ""),
     "check",
@@ -155,6 +169,7 @@ function renderWork(type) {
       );
     return;
   }
+  btn(toolbar, "Изменить список", editSchedule, "flat", "tasks");
   btn(toolbar, "Правила хаты", rulesSheet, "", "pin");
   btn(toolbar, "Вывоз отходов", () => wasteSheet(), "", "calendar");
   btn(toolbar, "Награды", awards, "", "check");
@@ -273,10 +288,12 @@ function awards() {
       " · " +
       done.length * 10 +
       " очков",
-    done.length % 10,
-    10,
+    (done.length % 10) * 10,
+    100,
     0,
   );
+  area.querySelector(".meter strong").textContent =
+    (done.length % 10) * 10 + " / 100";
   let streak = 0;
   for (let id = nowWeek(); id >= Flat.start; id = Flat.add(id, -7)) {
     const tasks = Flat.week(flat, id).entries;
@@ -292,19 +309,47 @@ function awards() {
       10 * done.length,
       n,
     );
-  for (const [label, count, goal] of [
-    ["Чистый старт", done.length, 1],
-    ["Мистер Пропер", done.length, 10],
-    ["До блеска · ванная", done.filter((i) => i.i === 5).length, 3],
-    ["Идеальные соседи", streak, 4],
+  for (const [label, count, goal, description] of [
+    ["Чистый старт", done.length, 1, "Выполнить первое дело"],
+    ["Мистер Пропер", done.length, 10, "Выполнить 10 дел"],
+    [
+      "До блеска · ванная",
+      done.filter((i) => i.i === 5).length,
+      3,
+      "Трижды вымыть ванную",
+    ],
+    [
+      "Командная работа",
+      weeks.filter((w) =>
+        [0, 1].every((n) => w.entries.some((t) => t.done && t.owner === n)),
+      ).length,
+      3,
+      "Три недели, когда оба отметили хотя бы одно дело",
+    ],
+    [
+      "Гостеприимство",
+      flat.guests.filter(
+        (g) => g.archived && g.done.filter((n) => n != null).length === 5,
+      ).length,
+      1,
+      "Закрыть встречу со всеми пятью отметками",
+    ],
+    ["Идеальные соседи", streak, 4, "Четыре недели подряд без пропусков"],
   ]) {
     const line = node(
       area,
-      "p",
-      count >= goal ? "won" : "hint",
-      label + " · " + Math.min(count, goal) + " / " + goal,
+      "div",
+      "medal" + (count >= goal ? " unlocked" : ""),
     );
-    if (count >= goal) icon(line, "check");
+    icon(line, count >= goal ? "check" : "clock", 27);
+    const info = append(line, "div");
+    append(info, "strong", label);
+    append(info, "small", description);
+    append(info, "small", count >= goal ? "Получено" : count + " из " + goal);
+    const bar = append(info, "progress");
+    bar.max = goal;
+    bar.value = count;
+    bar.setAttribute("aria-label", label);
   }
 }
 function rulesSheet() {
@@ -532,13 +577,23 @@ function guestSheet(id) {
   const box = $("content");
   const act = (op, d = {}, msg = "Сохранено") =>
     sendFlat(op, { id, ...d }, msg, () => guestSheet(id));
+  const people = participantNames(g);
+  if (!g.archived)
+    btn(box, "Участники и дата", () => editGuest(g), "flat", "calendar");
   const tasks = [
     "Пропылесосить и вымыть полы",
     "Убрать ванную и кухню",
     "Подготовить спальные места",
     "Положить чистые полотенца",
-    "Купить всё к встрече",
+    "Купить всё ко встрече",
   ];
+  meter(
+    box,
+    "Готовность к встрече",
+    g.done.filter((v) => v != null).length,
+    tasks.length,
+    0,
+  );
   if (!g.archived)
     tasks.forEach((t, i) => {
       const done = g.done[i] != null;
@@ -562,21 +617,11 @@ function guestSheet(id) {
       (extra ? " Ещё по 0.01 CHF с первых " + extra + " участников." : "") +
       " Порядок — Виталик, Саня, гости. В общий баланс не включается.",
   );
-  for (const [i, name] of names.entries()) {
-    const net =
-      g.expenses.filter((e) => e.by === i).reduce((s, e) => s + e.amount, 0) -
-      part -
-      Number(i < extra);
-    append(
-      box,
-      "p",
-      name + (net > 0 ? " получит " : " внесёт ") + money(Math.abs(net)),
-    );
-  }
+  resultSheet(g, box);
   for (const [i, e] of g.expenses.entries()) {
     const r = node(box, "div", "top");
-    append(r, "b", e.title + " · " + names[e.by] + " · " + money(e.amount));
-    if (me() === e.by && !g.archived)
+    append(r, "b", e.title + " · " + people[e.by] + " · " + money(e.amount));
+    if (me() === (e.author ?? e.by) && !g.archived)
       btn(r, "Убрать", () => act("guestRemoveCost", { i }), "danger");
   }
   if (!g.archived) {
@@ -586,7 +631,11 @@ function guestSheet(id) {
       money: true,
       required: true,
     });
-    node(form, "button", "primary", "Записать за себя");
+    const who = field(form, "by", "Кто оплатил?", {
+      options: people,
+      value: me(),
+    });
+    node(form, "button", "primary", "Добавить расход");
     form.onsubmit = (e) => {
       e.preventDefault();
       if (!parse(cost.value)) {
@@ -594,7 +643,11 @@ function guestSheet(id) {
         cost.reportValidity();
         return;
       }
-      act("guestCost", { title: title.value, amount: parse(cost.value) });
+      act("guestCost", {
+        title: title.value,
+        amount: parse(cost.value),
+        by: Number(who.value),
+      });
     };
     cost.oninput = () => cost.setCustomValidity("");
   }
@@ -612,7 +665,13 @@ function apartment(parent, w) {
   parent.classList.toggle("night", hour >= 19 || hour < 7);
   const ready = w.entries.every((t) => t.done);
   parent.classList.toggle("clean", ready);
-  head(parent, "Наша хата");
+  btn(
+    head(parent, "Наша хата"),
+    "Ур. " + (1 + Math.floor(points(flat).length / 10)),
+    awards,
+    "levelButton",
+    "check",
+  );
   const plan = node(parent, "div", "roomPlan");
   const art = append(plan, "img");
   art.src = "/flat.svg";
@@ -624,16 +683,26 @@ function apartment(parent, w) {
     ["Счета", "study", () => route("money")],
     ["Правила", "rules", rulesSheet],
   ]) {
-    btn(plan, label, click, "spot " + cls);
+    const b = btn(plan, label, click, "spot " + cls);
+    const count = {
+      kitchen: active("buy").length,
+      bath: w.entries.filter((i) => !i.done).length,
+      lounge: flat.guests.filter((g) => !g.archived).length,
+      study: active("bill").length,
+      rules: flat.rules.filter((r) => !r.votes[me()]).length,
+    }[cls];
+    if (count) node(b, "b", "spotCount", count);
   }
   for (const n of [0, 1]) {
-    const avatar = node(plan, "img", "tenant t" + n);
+    const person = btn(plan, "", () => playerCard(n), "tenant t" + n);
+    person.setAttribute("aria-label", "Дела · " + names[n]);
+    const avatar = append(person, "img");
     avatar.src = n ? "/s.svg" : "/v.svg";
     avatar.alt = names[n];
   }
   if (!ready)
     for (const t of w.entries.filter((i) => !i.done))
-      node(plan, "span", "dust dust" + t.i);
+      node(plan, "span", "dust dust" + (t.i % 6));
   append(
     parent,
     "small",
@@ -716,4 +785,206 @@ async function notifications() {
   } catch {
     note.textContent = "Push недоступны. Скачайте календарь с напоминаниями.";
   }
+}
+function editSchedule() {
+  const id = nowWeek(),
+    rev = flat.rev;
+  show(
+    "Список уборки",
+    "Изменения для обоих с текущей недели. Уже выполненные дела и очки сохранятся.",
+  );
+  const form = node($("content"), "form", "scheduleEdit");
+  const rows = append(form, "div");
+  function addTask(t = {}) {
+    const line = node(rows, "div", "editTask");
+    const title = append(line, "textarea");
+    title.rows = 2;
+    title.placeholder = "Название дела";
+    title.required = true;
+    title.maxLength = 120;
+    title.value = t.title || "";
+    title.setAttribute("aria-label", "Название дела");
+    if (t.i != null) line.dataset.index = t.i;
+    const role = append(line, "select");
+    role.setAttribute("aria-label", "Кто выполняет");
+    for (const [key, text] of [
+      ["lead", "Дежурный · каждую неделю"],
+      ["0", "Виталик · каждую неделю"],
+      ["1", "Саня · каждую неделю"],
+      ["bath", "По очереди · раз в 2 недели"],
+    ])
+      role.add(new Option(text, key));
+    role.value = t.role || "lead";
+    const del = btn(line, "×", () => line.remove(), "danger");
+    del.setAttribute("aria-label", "Убрать дело");
+    return title;
+  }
+  Flat.template(flat, id).forEach(addTask);
+  btn(
+    form,
+    "Добавить дело",
+    () => {
+      if (rows.childElementCount < 32) addTask().focus();
+      else toast("Максимум 32 дела", true);
+    },
+    "flat",
+    "plus",
+  );
+  const save = node(form, "button", "primary", "Сохранить список");
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const tasks = Array.from(rows.children, (line) => ({
+      title: line.querySelector("textarea").value.trim(),
+      role: line.querySelector("select").value,
+      i: line.dataset.index ? Number(line.dataset.index) : null,
+    }));
+    if (tasks.some((t) => !t.title))
+      return toast("Укажите название каждого дела", true);
+    save.disabled = true;
+    await commit(
+      { action: "flat", op: "template", data: { tasks, id }, rev, actor: me() },
+      "График обновлён",
+    );
+    save.disabled = false;
+  };
+}
+function participantNames(g) {
+  return [
+    ...names,
+    ...(g.people ||
+      Array.from({ length: g.count }, (_, i) => "Гость " + (i + 1))),
+  ];
+}
+function editGuest(g) {
+  const rev = flat.rev;
+  show(
+    "Участники и дата",
+    "Виталик и Саня участвуют всегда. Расходы гостя сохраняются при переименовании.",
+  );
+  const f = node($("content"), "form", "editor");
+  const title = field(f, "title", "Встреча", {
+    value: g.title,
+    required: true,
+  });
+  const date = field(f, "date", "Дата", {
+    value: g.date,
+    type: "date",
+    required: true,
+  });
+  const rows = node(f, "div", "guestNames");
+  function addGuest(name = "", index = null) {
+    const line = node(rows, "div", "editTask");
+    const input = append(line, "input");
+    input.name = "people";
+    input.value = name;
+    input.required = true;
+    input.maxLength = 40;
+    input.placeholder = "Имя гостя";
+    input.setAttribute("aria-label", "Имя гостя");
+    if (index != null) line.dataset.index = index;
+    const remove = btn(
+      line,
+      "×",
+      () => {
+        if (g.expenses.some((e) => e.by === index))
+          return toast("Сначала уберите расходы этого гостя", true);
+        line.remove();
+      },
+      "danger",
+    );
+    remove.setAttribute("aria-label", "Убрать гостя");
+    return input;
+  }
+  participantNames(g)
+    .slice(2)
+    .forEach((name, i) => addGuest(name, i + 2));
+  btn(
+    f,
+    "Добавить гостя",
+    () => {
+      if (rows.childElementCount < 99) addGuest().focus();
+      else toast("Максимум 99 гостей", true);
+    },
+    "flat",
+    "plus",
+  );
+  node(f, "button", "primary", "Обновить встречу");
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const list = Array.from(rows.children, (line) => ({
+      name: line.querySelector("input").value.trim(),
+      index: line.dataset.index ? Number(line.dataset.index) : null,
+    }));
+    if (!list.length || list.some((p) => !p.name))
+      return toast("Укажите имя каждого гостя", true);
+    if (
+      new Set(
+        [...names, ...list.map((p) => p.name)].map((n) => n.toLowerCase()),
+      ).size !==
+      list.length + 2
+    )
+      return toast("Укажите разные имена участников", true);
+    const data = {
+      id: g.id,
+      title: title.value.trim(),
+      date: date.value,
+      people: list,
+    };
+    if (
+      await commit(
+        { action: "flat", actor: me(), rev, op: "guestEdit", data },
+        "Встреча обновлена",
+      )
+    )
+      guestSheet(g.id);
+  };
+}
+function resultSheet(g, area) {
+  const people = participantNames(g);
+  const transfers = Flat.settle(g).map(
+    (p) => people[p.from] + " → " + people[p.to] + " · " + money(p.amount),
+  );
+  if (!transfers.length) {
+    if (g.expenses.length) hint(area, "Все в расчёте");
+    return;
+  }
+  const split = node(area, "div", "settlements");
+  append(split, "strong", "Кто кому переводит");
+  for (const line of transfers) append(split, "p", line);
+  btn(
+    split,
+    "Скопировать расчёт",
+    async () => {
+      const text = [g.title, when(g.date), ...transfers].join("\n");
+      try {
+        await navigator.clipboard.writeText(text);
+        toast("Расчёт скопирован");
+      } catch {
+        prompt("Скопируйте расчёт", text);
+      }
+    },
+    "flat",
+  );
+}
+function points(f) {
+  return Object.keys(f.weeks).flatMap((id) =>
+    Flat.week(f, id).entries.filter((t) => t.done),
+  );
+}
+function playerCard(n) {
+  const tasks = Flat.week(flat, today()).entries.filter((i) => i.owner === n);
+  const count = points(flat).filter((i) => i.owner === n).length;
+  show(
+    names[n],
+    "Всего " +
+      count * 10 +
+      " очков · на неделе " +
+      tasks.filter((i) => i.done).length +
+      " из " +
+      tasks.length,
+  );
+  const box = $("content");
+  for (const t of tasks) taskLine(box, t);
+  btn(box, "Уровень квартиры", awards, "flat", "check");
+  btn(box, "Открыть график", () => goWeek(), "", "calendar");
 }

@@ -29,6 +29,19 @@ const Flat = (() => {
     rules: rules.map((title) => ({ title, votes: [0, 0] })),
     guests: [],
   });
+  // Keep the original numeric keys for previously recorded completions.
+  const roles = ["lead", "lead", "lead", "0", "1", "bath"];
+  function template(f, id) {
+    const key = Object.keys(f.templates || {})
+      .filter((k) => k <= id)
+      .sort()
+      .pop();
+    return key
+      ? f.templates[key]
+      : tasks.flatMap((title, i) =>
+          i === 2 ? [] : [{ title, i, role: roles[i] }],
+        );
+  }
   function week(f, date) {
     const id = monday(date),
       n = number(id),
@@ -37,15 +50,29 @@ const Flat = (() => {
     const owner = (who) => (away[who] ? (away[1 - who] ? null : 1 - who) : who);
     const lead = owner((((n % 2) + 2) % 2) ^ Number(!!w.swapped));
     const bath = n % 2 === 0 ? owner(Math.abs(n / 2) % 2) : null;
-    const entries = tasks.flatMap((title, i) => {
+    const active = template(f, id);
+    const saved = Object.keys(w.done || {})
+      .map(Number)
+      .filter((i) => !active.some((t) => t.i === i))
+      .map((i) => w.saved?.[i] || { i, title: tasks[i], role: roles[i] });
+    const entries = [...active, ...saved].flatMap((task) => {
+      const { i } = task;
+      const { title, role } = w.saved?.[i] || task;
       const assigned =
-        i === 5 ? bath : i < 3 ? lead : away[i - 3] ? null : i - 3;
+        role === "bath"
+          ? bath
+          : role === "lead"
+            ? lead
+            : away[role]
+              ? null
+              : Number(role);
       const by = w.done?.[i];
       if (assigned === null && by == null) return [];
       const person = by ?? assigned;
       return [
         {
           title,
+          role,
           i,
           id,
           owner: person,
@@ -64,6 +91,29 @@ const Flat = (() => {
       swapped: w.swapped,
       days: w.days || {},
     };
+  }
+  function settle(g) {
+    const sum = g.expenses.reduce((s, e) => s + e.amount, 0);
+    const n = g.count + 2;
+    const balances = Array.from(
+      { length: n },
+      (_, i) =>
+        g.expenses.filter((e) => e.by === i).reduce((s, e) => s + e.amount, 0) -
+        Math.floor(sum / n) -
+        Number(i < sum % n),
+    );
+    const payments = [];
+    for (let i = 0; i < n; i++) {
+      while (balances[i] < 0) {
+        const j = balances.findIndex((v) => v > 0);
+        if (j < 0) throw Error("Invalid payer");
+        const amount = Math.min(-balances[i], balances[j]);
+        balances[i] += amount;
+        balances[j] -= amount;
+        payments.push({ from: i, to: j, amount });
+      }
+    }
+    return payments;
   }
   // Basel-Stadt, Abfuhrplan H 2026/2027. Only published collection dates.
   const source = [
@@ -138,6 +188,8 @@ const Flat = (() => {
     number,
     local,
     tasks,
+    template,
+    settle,
     seed,
     week,
     schedule,

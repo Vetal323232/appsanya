@@ -11,7 +11,31 @@ function change(f, { op, data: d, rev }, actor) {
   check(rev === f.rev, 409);
   check([0, 1].includes(actor));
   const text = (s) => typeof s === "string" && s.trim() && s.length <= 150;
-  if (op === "rule") {
+  if (op === "template") {
+    const id = F.monday(F.local());
+    check(d.id === id && Array.isArray(d.tasks) && d.tasks.length <= 32);
+    const before = F.template(f, id),
+      seen = new Set();
+    const updated = d.tasks.map(({ i, title, role }) => {
+      check(text(title) && ["lead", "bath", "0", "1"].includes(role));
+      if (i == null) {
+        i = f.nextTask ?? 6;
+        f.nextTask = i + 1;
+      } else check(before.some((t) => t.i === i));
+      check(!seen.has(i));
+      seen.add(i);
+      return { i, title: title.trim(), role };
+    });
+    const w = f.weeks[id];
+    if (w)
+      for (const t of before)
+        if (w.done[t.i] != null) {
+          w.saved ??= {};
+          w.saved[t.i] ??= t;
+        }
+    f.templates ??= {};
+    f.templates[id] = updated;
+  } else if (op === "rule") {
     check(text(d.title) && f.rules.length < 100);
     f.rules.push({ title: d.title.trim(), votes: actor ? [0, 1] : [1, 0] });
   } else if (op === "vote") {
@@ -40,7 +64,45 @@ function change(f, { op, data: d, rev }, actor) {
   } else if (op.startsWith("guest")) {
     const g = f.guests.find((g) => g.id === d.id);
     check(g);
-    if (op === "guestTick") {
+    check(!g.archived || op === "guestArchive");
+    if (op === "guestEdit") {
+      check(
+        text(d.title) &&
+          validDate(d.date) &&
+          Array.isArray(d.people) &&
+          d.people.length >= 1 &&
+          d.people.length <= 99,
+      );
+      const labels = d.people.map((p) => {
+        check(text(p?.name) && p.name.length <= 40);
+        return p.name.trim();
+      });
+      check(
+        new Set(["виталик", "саня", ...labels.map((p) => p.toLowerCase())])
+          .size ===
+          labels.length + 2,
+      );
+      const positions = new Map([
+        [0, 0],
+        [1, 1],
+      ]);
+      d.people.forEach(({ index }, i) => {
+        if (index === null) return;
+        check(
+          Number.isInteger(index) &&
+            index >= 2 &&
+            index < g.count + 2 &&
+            !positions.has(index),
+        );
+        positions.set(index, i + 2);
+      });
+      check(g.expenses.every((e) => positions.has(e.by)));
+      for (const e of g.expenses) e.by = positions.get(e.by);
+      g.people = labels;
+      g.count = g.people.length;
+      g.date = d.date;
+      g.title = d.title.trim();
+    } else if (op === "guestTick") {
       check(Number.isInteger(d.i) && d.i >= 0 && d.i < 5);
       g.done[d.i] = g.done[d.i] == null ? actor : null;
     } else if (op === "guestCost") {
@@ -51,9 +113,12 @@ function change(f, { op, data: d, rev }, actor) {
           d.amount <= 99999999 &&
           g.expenses.length < 100,
       );
-      g.expenses.push({ title: d.title, amount: d.amount, by: actor });
+      const by = d.by ?? actor;
+      check(Number.isInteger(by) && by >= 0 && by < g.count + 2);
+      g.expenses.push({ title: d.title, amount: d.amount, by, author: actor });
     } else if (op === "guestRemoveCost") {
-      check(Number.isInteger(d.i) && g.expenses[d.i]?.by === actor);
+      const e = g.expenses[d.i];
+      check(Number.isInteger(d.i) && e && (e.author ?? e.by) === actor);
       g.expenses.splice(d.i, 1);
     } else if (op === "guestArchive") {
       g.archived = !g.archived;
@@ -65,8 +130,14 @@ function change(f, { op, data: d, rev }, actor) {
     if (op === "tick") {
       const task = wk.entries.find((t) => t.i === d.i);
       check(task && task.owner === actor && d.id <= F.local());
-      if (task.done) delete w.done[d.i];
-      else w.done[d.i] = actor;
+      if (task.done) {
+        delete w.done[d.i];
+        if (w.saved) delete w.saved[d.i];
+      } else {
+        w.done[d.i] = actor;
+        w.saved ??= {};
+        w.saved[d.i] = { i: d.i, title: task.title, role: task.role };
+      }
     } else if (op === "day") {
       check(Number.isInteger(d.day) && d.day >= 0 && d.day <= 6);
       w.days[actor] = d.day;
