@@ -1221,5 +1221,5 @@ if(!document.querySelector('script[src="/online.js"]')){
   init();
 }
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) refresh();
+  if (!document.hidden && (!window.cloudMode || window.signedIn)) refresh();
 });

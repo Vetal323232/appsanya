@@ -101,10 +101,11 @@ function warn(message = "") {
 async function api(path, method = "GET", body) {
   const response = await fetch("/" + path, {
     method,
-    headers: { Authorization: "Bearer " + key },
+    headers: window.cloudMode?{"X-Flat":"1"}:{ Authorization: "Bearer " + key },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(6000),
   });
+  if(response.status===403&&window.cloudMode){location.reload();throw Error("Войдите заново")}
   if (!response.ok)
     throw Error(
       response.status === 409
@@ -640,7 +641,7 @@ async function init() {
   $("balance").textContent = "—";
   $("state").textContent = "Подключаемся…";
   $("overview").inert = true;
-  if (location.hostname === "127.0.0.1")
+  if (!window.cloudMode && location.hostname === "127.0.0.1")
     key = await (await fetch("/key", { headers: { "x-local": "1" } })).json();
   if (key) localStorage.keyToken = key;
   if (location.hash) history.replaceState(null, "", "/");

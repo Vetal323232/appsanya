@@ -1,0 +1,56 @@
+.locked header,
+.locked main,
+.locked #pages {
+  display: none;
+}
+.locked {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+}
+.loginPane {
+  width: min(410px, 92vw);
+  padding: 30px 22px;
+  background: #1c1c1f;
+  border-radius: 24px;
+  margin: 22px auto;
+}
+.loginPane .brand {
+  font-size: 20px;
+}
+.loginPane h1 {
+  font: 650 25px var(--display);
+  margin: 30px 0 18px;
+  color: var(--lime);
+}
+.pinForm input {
+  font-size: 24px;
+  letter-spacing: 0.4em;
+  text-align: center;
+  height: 56px;
+}
+.pinError {
+  color: #ffad87;
+}
+.pinError:empty {
+  display: none;
+}
+.loginPane .flat {
+  width: 100%;
+  margin-top: 15px;
+}
+.installHelp {
+  font-size: 14px;
+  line-height: 1.6;
+}
+.loginPane .hint {
+  font-size: 14px;
+}
+#content .pinForm button {
+  margin: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .loginPane {
+    animation: in 0.32s ease-out;
+  }
+}
