@@ -18,7 +18,10 @@ const assets = {
   "/": "index.html",
   "/app.js": "app.js",
   "/style.css": "style.css",
-  "/room.svg": "room.svg",
+  "/display.woff2":
+    "../node_modules/@fontsource-variable/unbounded/files/unbounded-latin-wght-normal.woff2",
+  "/display-ru.woff2":
+    "../node_modules/@fontsource-variable/unbounded/files/unbounded-cyrillic-wght-normal.woff2",
   "/receipt.svg": "receipt.svg",
   "/v.svg": "v.svg",
   "/s.svg": "s.svg",

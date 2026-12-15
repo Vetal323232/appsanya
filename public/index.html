@@ -13,14 +13,15 @@
         <div class="brand">
           <svg width="44" height="44" viewBox="0 0 44 44">
             <path
-              fill="#515aea"
-              d="M3 19Q3 16 6 14L18 4Q22 1 26 4L38 14Q41 16 41 19V35Q41 41 35 41H9Q3 41 3 35Z"
+              fill="#c2ff45"
+              d="M2 22A20 20 0 0 1 22 2V42A20 20 0 0 1 2 22Z"
             />
+            <path fill="#b19aff" d="M25 2A20 20 0 0 1 25 42Z" />
             <path
-              d="M14 23v2m16-2v2m-12 4q4 5 8 0"
+              d="M13 17v4m20-4v4M12 26Q22 39 34 26"
               fill="none"
-              stroke="white"
-              stroke-width="3"
+              stroke="#111"
+              stroke-width="3.5"
               stroke-linecap="round"
             /></svg
           >На двоих
@@ -42,12 +43,110 @@
       <section class="hero">
         <div class="intro">
           <div class="label">Общий баланс</div>
-          <div class="total"><span id="balance">0.00</span> CHF</div>
+          <div class="total" aria-live="polite">
+            <span id="balance">0.00</span> CHF
+          </div>
           <div class="status">
             <i data-icon="check"></i><span id="state">Вы в расчёте</span>
           </div>
         </div>
-        <img src="/room.svg" class="room" alt="" />
+        <svg
+          class="duo"
+          viewBox="0 0 600 300"
+          aria-hidden="true"
+          fill="#101010"
+          stroke="#101010"
+          stroke-width="5"
+          stroke-linejoin="round"
+          stroke-linecap="round"
+        >
+          <defs>
+            <g id="spark" stroke="none">
+              <path d="M0-28Q2-2 25 0Q2 2 0 28Q-2 2-25 0Q-2-2 0-28Z" />
+            </g>
+            <g id="coin">
+              <ellipse cy="8" rx="41" ry="26" />
+              <ellipse rx="41" ry="26" fill="#fffefa" />
+              <ellipse rx="31" ry="18" fill="#c2ff45" stroke-width="2" />
+              <path d="M-10 0h20M0-8V8" stroke-width="6" />
+            </g>
+          </defs>
+          <g class="trail" fill="none" stroke-width="3">
+            <ellipse
+              cx="311"
+              cy="151"
+              rx="279"
+              ry="77"
+              transform="rotate(-19 311 151)"
+            />
+            <ellipse
+              cx="312"
+              cy="151"
+              rx="280"
+              ry="72"
+              transform="rotate(15 312 151)"
+              stroke-dasharray="8 11"
+            />
+          </g>
+          <g transform="translate(381 151) rotate(15)">
+            <g class="buddy">
+              <rect x="-96" y="-100" width="204" height="204" rx="54" />
+              <rect
+                x="-101"
+                y="-110"
+                width="202"
+                height="204"
+                rx="54"
+                fill="#fffef6"
+              />
+              <g class="eyes">
+                <ellipse cx="-38" cy="-28" rx="15" ry="34" />
+                <ellipse cx="17" cy="-28" rx="15" ry="34" />
+              </g>
+              <path
+                d="M-62 25Q-9 88 50 17M40 14l18 10"
+                stroke-width="9"
+                fill="none"
+              />
+            </g>
+          </g>
+          <g transform="translate(208 168) rotate(-13)">
+            <g class="buddy left">
+              <path
+                id="burst"
+                d="M0-133 22-88 58-121 57-73 106-85 83-42 134-34 92-3 136 23 86 35 114 77 62 69 67 119 26 88 6 134-17 89-55 123-54 73-103 89-80 44-131 36-91 6-136-20-86-34-115-74-64-68-70-119-27-87Z"
+                fill="#b399ff"
+              />
+              <g class="eyes">
+                <ellipse cx="-16" cy="-21" rx="25" ry="42" fill="white" />
+                <ellipse cx="34" cy="-21" rx="25" ry="42" fill="white" />
+                <g class="pupils">
+                  <ellipse cx="-10" cy="-16" rx="10" ry="21" />
+                  <ellipse cx="40" cy="-16" rx="10" ry="21" />
+                </g>
+              </g>
+              <path d="M-23 34Q12 47 43 29Q37 68 10 67Q-12 67-23 34Z" />
+              <path
+                d="M-3 59Q4 49 22 58Q13 67-3 59Z"
+                stroke="none"
+                fill="#ff876a"
+              />
+            </g>
+          </g>
+          <g transform="translate(89 54) rotate(-32)">
+            <use class="coin" href="#coin" />
+          </g>
+          <g transform="translate(491 242) rotate(28)">
+            <use class="coin second" href="#coin" />
+          </g>
+          <use x="281" y="29" href="#spark" class="spark" />
+          <use x="552" y="146" href="#spark" class="spark" />
+          <use x="55" y="188" href="#spark" class="spark" />
+          <path
+            d="M140 62l-14-16m34 4-5-23m355 158 19 11m-25 3 9 15"
+            fill="none"
+          />
+        </svg>
       </section>
       <div class="grid">
         <section class="panel">

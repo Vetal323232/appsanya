@@ -48,6 +48,17 @@ async function run() {
     await add("Пакеты", "10,01");
     await balance(page, "5.00");
     await balance(mobile, "5.00");
+    await mobile.locator(".duo").click({ force: true });
+    assert((await mobile.locator(".confetti").count()) > 0);
+    await mobile.emulateMedia({ reducedMotion: "reduce" });
+    await mobile.waitForSelector(".confetti", { state: "detached" });
+    assert.equal(
+      await mobile
+        .locator(".buddy")
+        .first()
+        .evaluate((el) => getComputedStyle(el).animationName),
+      "none",
+    );
     await page.click("#payers button:last-child");
     await page.selectOption("#split", "other");
     await add("Книга", "12");

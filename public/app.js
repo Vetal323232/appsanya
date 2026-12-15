@@ -99,15 +99,78 @@ async function refresh(method, entry) {
     return false;
   }
 }
+const motion = matchMedia("(prefers-reduced-motion: no-preference)");
+const hero = document.querySelector(".hero");
+const pupils = hero.querySelector(".pupils");
+hero.onpointermove = (event) => {
+  if (!motion.matches || event.pointerType !== "mouse") return;
+  const rect = pupils.getBoundingClientRect();
+  const dx = event.clientX - rect.left - rect.width / 2;
+  const dy = event.clientY - rect.top - rect.height / 2;
+  const distance = Math.max(70, Math.hypot(dx, dy));
+  pupils.setAttribute(
+    "transform",
+    "translate(" + (dx * 7) / distance + " " + (dy * 8) / distance + ")",
+  );
+};
+hero.onpointerleave = () => pupils.removeAttribute("transform");
+hero.querySelector(".duo").addEventListener("click", celebrate);
+function celebrate() {
+  if (!motion.matches || hero.querySelector(".confetti")) return;
+  for (const [index, buddy] of hero.querySelectorAll(".buddy").entries()) {
+    buddy.animate(
+      [
+        { transform: "translateY(7px) scale(1.08,.93)" },
+        {
+          transform:
+            "translateY(-18px) rotate(" +
+            (index ? -12 : 12) +
+            "deg) scale(.97,1.05)",
+          offset: 0.42,
+        },
+        { transform: "translateY(3px) scale(1.04,.96)", offset: 0.78 },
+        { transform: "none" },
+      ],
+      { duration: 600, delay: index * 80, easing: "ease-in-out" },
+    );
+  }
+  for (let i = 0; i < 18; i++) {
+    const piece = document.createElement("span");
+    piece.className = "confetti";
+    hero.append(piece);
+    const a = (i * Math.PI) / 9;
+    const r = 65 + Math.random() * 130;
+    const end =
+      "translate(" + Math.cos(a) * r + "px," + Math.sin(a) * r + "px)";
+    const effect = piece.animate(
+      [
+        { transform: "scale(0)" },
+        { transform: end + " rotate(220deg)", offset: 0.65 },
+        { transform: end + " translateY(55px) rotate(340deg)", opacity: 0 },
+      ],
+      { duration: 850, easing: "ease-out" },
+    );
+    effect.onfinish = () => piece.remove();
+  }
+}
 function render() {
   const net = rows.reduce(
     (sum, e) => sum + (e.payer === 0 ? 1 : -1) * e.share,
     0,
   );
-  $("balance").textContent = format(Math.abs(net));
-  document
-    .querySelector(".hero")
-    .classList.toggle("large", Math.abs(net) >= 10000);
+  const value = format(Math.abs(net));
+  if ($("balance").textContent !== value) {
+    $("balance").textContent = value;
+    $("balance").style.setProperty("--digits", value.length);
+    if (motion.matches)
+      $("balance").animate(
+        [
+          { transform: "translateY(12px) scale(.92)", opacity: 0.3 },
+          { transform: "none", opacity: 1 },
+        ],
+        { duration: 420, easing: "cubic-bezier(.16,1,.3,1)" },
+      );
+  }
   $("state").textContent =
     net === 0
       ? "Вы в расчёте"
@@ -311,7 +374,11 @@ $("entry").onsubmit = async (event) => {
     reset();
     render();
     $("list").scrollTop = 0;
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({
+      top: 0,
+      behavior: motion.matches ? "smooth" : "instant",
+    });
+    setTimeout(celebrate, window.scrollY > 100 ? 320 : 0);
   }
   $("save").disabled = false;
 };
