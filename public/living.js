@@ -1,0 +1,719 @@
+let flat = Flat.seed(),
+  focusWeek = Flat.monday(Flat.local()),
+  wasteFilter = "all",
+  wasteMonth = Flat.local().slice(0, 7);
+const nowWeek = () => Flat.monday(today());
+function sendFlat(op, data, message, again) {
+  const rev = flat.rev;
+  return commit({ action: "flat", actor: me(), op, data, rev }, message).then(
+    (ok) => {
+      if (ok && again) again();
+    },
+  );
+}
+function goWeek(id = nowWeek()) {
+  modal.close();
+  focusWeek = id;
+  route("chore");
+  $("flatWork").scrollIntoView({ block: "start" });
+}
+function flatEvents(m) {
+  const result = Flat.schedule
+    .filter((i) => i.date.startsWith(m))
+    .map((i) => ({ ...i, open: () => wasteSheet(i.date, i.k) }));
+  for (let d = Flat.monday(m + "-01"); d <= m + "-31"; d = Flat.add(d, 7)) {
+    if (d < Flat.start) continue;
+    const w = Flat.week(flat, d);
+    for (const person of [0, 1]) {
+      const tasks = w.entries.filter((x) => x.owner === person && !x.done);
+      if (tasks.length)
+        result.push({
+          date: tasks[0].date,
+          title: names[person] + " · " + tasks.length + " дел по уборке",
+          open: () => goWeek(d),
+        });
+    }
+  }
+  for (const g of flat.guests.filter((g) => !g.archived))
+    result.push({ date: g.date, title: g.title, open: () => guestSheet(g.id) });
+  return result;
+}
+function renderFlat() {
+  const root = clear("flatHome");
+  const cutoff =
+    Number(
+      new Date().toLocaleTimeString("en-GB", {
+        timeZone: "Europe/Zurich",
+        hour: "2-digit",
+      }),
+    ) >= 7
+      ? Flat.add(today(), 1)
+      : today();
+  const w = Flat.week(flat, today()),
+    next = Flat.schedule.find((i) => i.date >= cutoff && i.k <= 1);
+  const bar = node(root, "div", "quickFlat");
+  function quick(label, value, iconName, click) {
+    const b = btn(bar, "", click, "", iconName);
+    const t = append(b, "span");
+    append(t, "small", label);
+    append(t, "b", value);
+  }
+  quick(
+    "На этой неделе",
+    w.lead == null ? "Отпуск" : "Дежурит " + names[w.lead],
+    "tasks",
+    () => goWeek(),
+  );
+  quick(
+    "Вывоз · Базель",
+    next
+      ? when(next.date) + " · " + (next.k ? "Бумага и картон" : "Мусор")
+      : "Обновить даты",
+    "calendar",
+    () => wasteSheet(),
+  );
+  quick(
+    "Правила хаты",
+    flat.rules.filter((r) => r.votes.every((v) => v === 1)).length + " принято",
+    "check",
+    rulesSheet,
+  );
+  quick(
+    "Гости",
+    flat.guests.find((g) => !g.archived)?.title || "Запланировать",
+    "plus",
+    guests,
+  );
+  const duo = node(root, "div", "flatGrid");
+  apartment(node(duo, "section", "apartment"), w);
+  const side = node(duo, "section", "panel flatSide");
+  head(side, "Моя неделя");
+  const mine = w.entries.filter((i) => i.owner === me());
+  meter(
+    side,
+    names[me()] + " · до " + niceDate(mine[0]?.date || Flat.add(w.id, 6)),
+    mine.filter((t) => t.done).length,
+    mine.length,
+    0,
+  );
+  if (w.pending != null)
+    btn(
+      side,
+      w.pending === me() ? "Ждём ответа на обмен" : "Предложен обмен",
+      () => goWeek(),
+      "flat",
+      "transfer",
+    );
+  if (!mine.length) hint(side, "На этой неделе вы отдыхаете.");
+  for (const t of mine) taskLine(side, t);
+  const row = node(side, "div", "chips");
+  btn(row, "График", () => goWeek(), "", "calendar");
+  btn(row, "Награды", awards, "", "check");
+  btn(row, "Напоминания", notifications, "", "clock");
+}
+function taskLine(area, t) {
+  const mine = t.owner === me();
+  const b = btn(
+    area,
+    t.title,
+    async () => {
+      const ok = await sendFlat(
+        "tick",
+        { id: t.id, i: t.i },
+        t.done ? "Снова в списке" : "Готово · +10 очков",
+      );
+      if (ok && !t.done && currentPage === "home") celebrate();
+    },
+    "taskLine" + (t.done ? " complete" : ""),
+    "check",
+  );
+  b.setAttribute("aria-pressed", t.done);
+  b.disabled = !mine || t.id > nowWeek();
+}
+function renderWork(type) {
+  const root = clear("flatWork");
+  if (type === "buy") {
+    root.hidden = true;
+    return;
+  }
+  const toolbar = node(root, "div", "chips");
+  if (type === "event") {
+    btn(toolbar, "Гости", guests, "", "plus");
+    btn(toolbar, "Вывоз отходов", () => wasteSheet(), "", "calendar");
+    btn(toolbar, "Напоминания", notifications, "", "clock");
+    const dates = [
+      ...Flat.schedule.filter((i) => i.date >= today() && i.k < 2).slice(0, 2),
+      ...flat.guests.filter((g) => !g.archived),
+    ].sort(sortDue);
+    for (const i of dates)
+      btn(
+        root,
+        when(i.date) + " · " + i.title,
+        () => (i.k != null ? wasteSheet(i.date, i.k) : guestSheet(i.id)),
+        "dateRow",
+        "next",
+      );
+    return;
+  }
+  btn(toolbar, "Правила хаты", rulesSheet, "", "pin");
+  btn(toolbar, "Вывоз отходов", () => wasteSheet(), "", "calendar");
+  btn(toolbar, "Награды", awards, "", "check");
+  btn(toolbar, "Напоминания", notifications, "", "clock");
+  const w = Flat.week(flat, focusWeek);
+  const weekNav = node(root, "div", "monthNav");
+  tool(weekNav, "Прошлая неделя", "prev", () => {
+    focusWeek = Flat.add(w.id, -7);
+    renderWork(type);
+  }).disabled = w.id <= Flat.start;
+  btn(
+    weekNav,
+    niceDate(w.id) + " — " + niceDate(Flat.add(w.id, 6)),
+    () => {
+      focusWeek = nowWeek();
+      renderWork(type);
+    },
+    "monthTitle",
+  );
+  tool(weekNav, "Следующая неделя", "next", () => {
+    focusWeek = Flat.add(w.id, 7);
+    renderWork(type);
+  });
+  const grid = node(root, "div", "flatGrid");
+  for (const owner of [me(), 1 - me()]) {
+    const side = node(grid, "section", "panel");
+    head(
+      side,
+      names[owner] +
+        (w.away[owner] ? " · отпуск" : owner === w.lead ? " · дежурный" : ""),
+    );
+    const list = w.entries.filter((i) => i.owner === owner);
+    if (list.length)
+      meter(
+        side,
+        when(list[0].date),
+        list.filter((t) => t.done).length,
+        list.length,
+        owner,
+      );
+    else hint(side, "На этой неделе дел нет.");
+    for (const t of list) taskLine(side, t);
+    if (owner === me() && w.id >= nowWeek()) {
+      const actions = node(side, "div", "chips");
+      const act = (op, d = {}, msg = "График обновлён") =>
+        sendFlat(op, { id: w.id, ...d }, msg);
+      if (!w.away[owner])
+        btn(
+          actions,
+          "Сменить день",
+          () => {
+            show("Ваш день уборки", "Срок для ваших дел на выбранной неделе.");
+            for (let i = 0; i < 7; i++)
+              btn(
+                $("content"),
+                niceDate(Flat.add(w.id, i), {
+                  weekday: "long",
+                  day: "numeric",
+                  month: "long",
+                }),
+                () => act("day", { day: i }),
+                i === (w.days[owner] ?? 6) ? "primary" : "",
+              );
+          },
+          "",
+          "calendar",
+        );
+      btn(actions, w.away[owner] ? "Вернуться" : "Отпуск", () => {
+        show(
+          "Отпуск на неделю",
+          w.away[owner]
+            ? "Восстановить обычный график?"
+            : "Ваши общие задачи перейдут соседу, если он дома. Свою комнату вы пропускаете.",
+        );
+        btn($("content"), "Подтвердить", () => act("away"), "primary");
+      });
+      if (w.pending == null && !w.away.some(Boolean))
+        btn(
+          actions,
+          "Предложить обмен",
+          () => act("swap", {}, "Предложение отправлено"),
+          "",
+          "transfer",
+        );
+      if (w.pending != null) {
+        if (w.pending !== owner)
+          btn(
+            actions,
+            "Принять обмен",
+            () => act("reply", { accept: true }),
+            "flat",
+          );
+        btn(actions, w.pending === owner ? "Отозвать обмен" : "Отклонить", () =>
+          act("reply", { accept: false }),
+        );
+      }
+    }
+  }
+  hint(
+    root,
+    "Обмен меняет дежурного по кухне и коридору только на эту неделю. Ванная чередуется отдельно раз в две недели. Каждый отмечает свою уборку.",
+  );
+}
+function awards() {
+  show(
+    "Уровень квартиры",
+    "За каждую отметку в недельном графике — 10 очков. Снятие отметки отменяет очки.",
+  );
+  const area = $("content"),
+    weeks = Object.keys(flat.weeks).map((id) => Flat.week(flat, id)),
+    done = weeks.flatMap((w) => w.entries.filter((t) => t.done));
+  meter(
+    area,
+    "Уровень " +
+      (1 + Math.floor(done.length / 10)) +
+      " · " +
+      done.length * 10 +
+      " очков",
+    done.length % 10,
+    10,
+    0,
+  );
+  let streak = 0;
+  for (let id = nowWeek(); id >= Flat.start; id = Flat.add(id, -7)) {
+    const tasks = Flat.week(flat, id).entries;
+    if (tasks.length && tasks.every((t) => t.done)) streak++;
+    else if (id !== nowWeek()) break;
+  }
+  hint(area, "Недель подряд без пропусков · " + streak);
+  for (const n of [0, 1])
+    meter(
+      area,
+      names[n] + " · очки",
+      10 * done.filter((i) => i.owner === n).length,
+      10 * done.length,
+      n,
+    );
+  for (const [label, count, goal] of [
+    ["Чистый старт", done.length, 1],
+    ["Мистер Пропер", done.length, 10],
+    ["До блеска · ванная", done.filter((i) => i.i === 5).length, 3],
+    ["Идеальные соседи", streak, 4],
+  ]) {
+    const line = node(
+      area,
+      "p",
+      count >= goal ? "won" : "hint",
+      label + " · " + Math.min(count, goal) + " / " + goal,
+    );
+    if (count >= goal) icon(line, "check");
+  }
+}
+function rulesSheet() {
+  show(
+    "Правила хаты",
+    "Правило действует, когда вы оба проголосовали за. Нажмите повторно, чтобы отозвать голос.",
+  );
+  const box = $("content");
+  const form = node(box, "form", "suggestRule");
+  const input = append(form, "input");
+  input.placeholder = "Предложить правило";
+  input.maxLength = 150;
+  input.required = true;
+  node(form, "button", "primary", "Предложить");
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    if (input.value.trim())
+      sendFlat(
+        "rule",
+        { title: input.value },
+        "Предложение добавлено",
+        rulesSheet,
+      );
+  };
+  flat.rules.forEach((r, index) => {
+    const card = node(box, "div", "rule");
+    append(card, "strong", r.title);
+    append(
+      card,
+      "small",
+      r.votes.every((v) => v === 1)
+        ? "Принято обоими"
+        : names
+            .map(
+              (n, i) =>
+                n + " " + ["против", "не голосовал", "за"][r.votes[i] + 1],
+            )
+            .join(" · "),
+    );
+    const line = node(card, "div", "chips");
+    for (const v of [1, -1])
+      btn(
+        line,
+        v === 1 ? "За" : "Против",
+        () => {
+          const pos = modal.scrollTop;
+          sendFlat(
+            "vote",
+            { index, vote: r.votes[me()] === v ? 0 : v },
+            "Голос сохранён",
+            () => {
+              rulesSheet();
+              modal.scrollTop = pos;
+            },
+          );
+        },
+        r.votes[me()] === v ? "primary" : "",
+      );
+  });
+}
+function wasteSheet(date, kind) {
+  if (date) wasteMonth = date.slice(0, 7);
+  if (kind != null) wasteFilter = String(kind);
+  show(
+    "Вывоз · зона H",
+    "Базель. Выставляйте после 19:00 накануне и до 07:00 в день вывоза. При жаре от 32 °C сбор начинается в 06:00.",
+  );
+  const box = $("content");
+  const opts = { all: "Все виды", ...Flat.waste };
+  const sel = field(box, "filter", "Что вывозят", {
+    options: opts,
+    value: wasteFilter,
+  });
+  sel.onchange = () => {
+    wasteFilter = sel.value;
+    wasteSheet();
+  };
+  months(box, wasteMonth, (m) => {
+    wasteMonth = m;
+    wasteSheet();
+  });
+  const filtered = Flat.schedule.filter(
+    (i) => wasteFilter === "all" || i.k === Number(wasteFilter),
+  );
+  const rows = filtered.filter((i) => i.date.startsWith(wasteMonth));
+  if (wasteMonth < "2026-12" || wasteMonth > "2027-12")
+    hint(
+      box,
+      "Даты опубликованы в приложении с 14 декабря 2026 до конца 2027 года.",
+    );
+  else if (!rows.length)
+    hint(box, "В этом месяце вывоза по выбранной категории нет.");
+  if (wasteFilter !== "all") hint(box, Flat.info[Number(wasteFilter)]);
+  if (
+    ["2026-12", "2027-01", "2027-03"].includes(wasteMonth) &&
+    ["all", "0"].includes(wasteFilter)
+  )
+    hint(
+      box,
+      { "2026-12": "25 декабря", "2027-01": "1 января", "2027-03": "26 марта" }[
+        wasteMonth
+      ] + " бытовой мусор не вывозят.",
+    );
+  for (const i of rows) {
+    const d = node(box, "details", i.date < today() ? "pastPick" : "");
+    append(
+      d,
+      "summary",
+      niceDate(i.date, { weekday: "short", day: "numeric", month: "short" }) +
+        " · " +
+        i.title,
+    );
+    hint(
+      d,
+      i.detail +
+        " Выставить " +
+        niceDate(Flat.add(i.date, -1)) +
+        " после 19:00.",
+    );
+    if (i.date === date) d.open = true;
+  }
+  const links = node(box, "div", "chips");
+  for (const [n, url] of Flat.source.entries()) {
+    const a = append(links, "a", "Basel-Stadt " + (2026 + n));
+    a.href = url;
+    a.target = "_blank";
+    a.rel = "noreferrer";
+  }
+  const upcoming = filtered.filter((i) => i.date > today());
+  if (upcoming.length)
+    btn(
+      box,
+      "Скачать напоминания · " + upcoming.length,
+      () =>
+        exportDates(
+          upcoming.flatMap((i) => {
+            const out = [
+              {
+                ...i,
+                date: Flat.add(i.date, -1),
+                time: "19:05",
+                alarm: true,
+                title: "Завтра вывоз · " + i.title,
+              },
+            ];
+            if ([3, 4, 6].includes(i.k))
+              out.push({
+                ...i,
+                id: i.id + "-book",
+                date: Flat.add(i.date, -1),
+                time: "09:00",
+                alarm: true,
+                title: "Подать заявку до 12:00 · " + i.title,
+              });
+            return out;
+          }),
+        ),
+      "",
+      "download",
+    );
+  const official = append(box, "a", "Служба вывоза Basel-Stadt");
+  official.href =
+    "https://www.bs.ch/themen/umwelt-und-bauen/abfall-und-sauberkeit/abfallabfuhr";
+  official.target = "_blank";
+  official.rel = "noreferrer";
+  hint(
+    box,
+    "В календарь попадут будущие даты выбранного вида до конца 2027 года. Стекло, банки и батарейки сдавайте в пункты сбора.",
+  );
+}
+
+function guests() {
+  show(
+    "Приезжают гости",
+    "План встречи, подготовка квартиры и расходы на компанию.",
+  );
+  const area = $("content");
+  for (const g of flat.guests.slice().reverse())
+    btn(
+      area,
+      g.title + " · " + when(g.date) + (g.archived ? " · архив" : ""),
+      () => guestSheet(g.id),
+      "",
+      "calendar",
+    );
+  const f = node(area, "form", "editor");
+  const name = field(f, "title", "Новая встреча", {
+    hint: "Например, друзья из Цюриха",
+    required: true,
+  });
+  const date = field(f, "date", "Дата приезда", {
+    type: "date",
+    value: today(),
+    required: true,
+  });
+  const count = field(f, "count", "Гостей, кроме вас двоих", {
+    value: "2",
+    type: "number",
+    required: true,
+  });
+  count.min = 1;
+  count.max = 99;
+  node(f, "button", "primary", "Создать встречу");
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    const id = flat.rev;
+    sendFlat(
+      "guest",
+      { title: name.value, date: date.value, count: Number(count.value) },
+      "Встреча создана",
+      () => guestSheet(id),
+    );
+  };
+}
+function guestSheet(id) {
+  const g = flat.guests.find((i) => i.id === id),
+    n = g.count + 2;
+  show(
+    g.title,
+    when(g.date) +
+      " · " +
+      tally(g.count, "гость", "гостя", "гостей") +
+      " и вы вдвоём",
+  );
+  const box = $("content");
+  const act = (op, d = {}, msg = "Сохранено") =>
+    sendFlat(op, { id, ...d }, msg, () => guestSheet(id));
+  const tasks = [
+    "Пропылесосить и вымыть полы",
+    "Убрать ванную и кухню",
+    "Подготовить спальные места",
+    "Положить чистые полотенца",
+    "Купить всё к встрече",
+  ];
+  if (!g.archived)
+    tasks.forEach((t, i) => {
+      const done = g.done[i] != null;
+      btn(
+        box,
+        t + (done ? " · " + names[g.done[i]] : ""),
+        () => act("guestTick", { i }),
+        "taskLine" + (done ? " complete" : ""),
+        "check",
+      );
+    });
+  const sum = g.expenses.reduce((s, e) => s + e.amount, 0),
+    part = Math.floor(sum / n),
+    extra = sum % n;
+  node(box, "h3", "", money(sum) + " · на " + n);
+  hint(
+    box,
+    "По " +
+      money(part) +
+      " с человека." +
+      (extra ? " Ещё по 0.01 CHF с первых " + extra + " участников." : "") +
+      " Порядок — Виталик, Саня, гости. В общий баланс не включается.",
+  );
+  for (const [i, name] of names.entries()) {
+    const net =
+      g.expenses.filter((e) => e.by === i).reduce((s, e) => s + e.amount, 0) -
+      part -
+      Number(i < extra);
+    append(
+      box,
+      "p",
+      name + (net > 0 ? " получит " : " внесёт ") + money(Math.abs(net)),
+    );
+  }
+  for (const [i, e] of g.expenses.entries()) {
+    const r = node(box, "div", "top");
+    append(r, "b", e.title + " · " + names[e.by] + " · " + money(e.amount));
+    if (me() === e.by && !g.archived)
+      btn(r, "Убрать", () => act("guestRemoveCost", { i }), "danger");
+  }
+  if (!g.archived) {
+    const form = node(box, "form", "editor");
+    const title = field(form, "title", "Что оплатили?", { required: true });
+    const cost = field(form, "cost", "Сумма в CHF", {
+      money: true,
+      required: true,
+    });
+    node(form, "button", "primary", "Записать за себя");
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      if (!parse(cost.value)) {
+        cost.setCustomValidity("Введите сумму в CHF");
+        cost.reportValidity();
+        return;
+      }
+      act("guestCost", { title: title.value, amount: parse(cost.value) });
+    };
+    cost.oninput = () => cost.setCustomValidity("");
+  }
+  btn(box, g.archived ? "Восстановить встречу" : "Завершить встречу", () =>
+    sendFlat("guestArchive", { id }, "Сохранено"),
+  );
+}
+function apartment(parent, w) {
+  const hour = Number(
+    new Date().toLocaleTimeString("en-GB", {
+      hour: "2-digit",
+      timeZone: "Europe/Zurich",
+    }),
+  );
+  parent.classList.toggle("night", hour >= 19 || hour < 7);
+  const ready = w.entries.every((t) => t.done);
+  parent.classList.toggle("clean", ready);
+  head(parent, "Наша хата");
+  const plan = node(parent, "div", "roomPlan");
+  const art = append(plan, "img");
+  art.src = "/flat.svg";
+  art.alt = "План квартиры";
+  for (const [label, cls, click] of [
+    ["Покупки", "kitchen", () => route("buy")],
+    ["Уборка", "bath", () => goWeek()],
+    ["Гости", "lounge", guests],
+    ["Счета", "study", () => route("money")],
+    ["Правила", "rules", rulesSheet],
+  ]) {
+    btn(plan, label, click, "spot " + cls);
+  }
+  for (const n of [0, 1]) {
+    const avatar = node(plan, "img", "tenant t" + n);
+    avatar.src = n ? "/s.svg" : "/v.svg";
+    avatar.alt = names[n];
+  }
+  if (!ready)
+    for (const t of w.entries.filter((i) => !i.done))
+      node(plan, "span", "dust dust" + t.i);
+  append(
+    parent,
+    "small",
+    ready
+      ? "Всё блестит!"
+      : "Уборка · " +
+          w.entries.filter((t) => t.done).length +
+          " из " +
+          w.entries.length,
+  );
+}
+async function notifications() {
+  show(
+    "Напоминания",
+    "По времени Базеля. Утром в 09:00 — ваши дела, встречи и счета. В 19:05 — завтрашний вывоз мусора, бумаги и картона.",
+  );
+  const area = $("content");
+  btn(area, "Все виды отходов и календарь", () => wasteSheet(), "", "calendar");
+  if (
+    !window.cloudMode ||
+    !("PushManager" in window) ||
+    !("serviceWorker" in navigator) ||
+    !("Notification" in window)
+  ) {
+    hint(
+      area,
+      "На iPhone установите онлайн-версию на экран «Домой» и откройте её через иконку. Можно также скачать календарь вывоза.",
+    );
+    return;
+  }
+  const note = hint(area, "Проверяем подключение…");
+  try {
+    await navigator.serviceWorker.register("/sw.js");
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    const prefs = await api("push");
+    const enabled = prefs.active.includes(sub?.endpoint);
+    note.textContent = enabled
+      ? "Уведомления включены на этом устройстве."
+      : "Разрешение запрашивается только для этого устройства.";
+    const b = btn(
+      area,
+      enabled ? "Выключить" : "Включить уведомления",
+      async () => {
+        b.disabled = true;
+        try {
+          if (enabled) {
+            await api("push", "POST", { endpoint: sub.endpoint, remove: true });
+            await sub.unsubscribe();
+          } else {
+            if ((await Notification.requestPermission()) !== "granted")
+              throw Error();
+            const subscription =
+              sub ||
+              (await reg.pushManager.subscribe({
+                userVisibleOnly: true,
+                applicationServerKey: prefs.key,
+              }));
+            await api("push", "POST", { endpoint: subscription.endpoint });
+          }
+          modal.close();
+          toast(enabled ? "Уведомления отключены" : "Напоминания включены");
+        } catch {
+          note.textContent =
+            "Не получилось. Проверьте разрешение на уведомления и подключение к интернету.";
+          b.disabled = false;
+        }
+      },
+      "primary",
+    );
+    if (enabled)
+      btn(area, "Проверить доставку", async () => {
+        try {
+          await api("push", "POST", { endpoint: sub.endpoint, test: true });
+          toast("Тест отправлен");
+        } catch {
+          toast("Не удалось отправить уведомление", true);
+        }
+      });
+  } catch {
+    note.textContent = "Push недоступны. Скачайте календарь с напоминаниями.";
+  }
+}

@@ -1,0 +1,108 @@
+const F = require("./public/flat");
+function check(value, status = 400) {
+  if (!value) throw Object.assign(Error("Invalid change"), { status });
+}
+function validDate(d) {
+  return (
+    /^20\d\d-\d\d-\d\d$/.test(d) && isFinite(Date.parse(d)) && F.add(d, 0) === d
+  );
+}
+function change(f, { op, data: d, rev }, actor) {
+  check(rev === f.rev, 409);
+  check([0, 1].includes(actor));
+  const text = (s) => typeof s === "string" && s.trim() && s.length <= 150;
+  if (op === "rule") {
+    check(text(d.title) && f.rules.length < 100);
+    f.rules.push({ title: d.title.trim(), votes: actor ? [0, 1] : [1, 0] });
+  } else if (op === "vote") {
+    check(
+      Number.isInteger(d.index) &&
+        f.rules[d.index] &&
+        [-1, 0, 1].includes(d.vote),
+    );
+    f.rules[d.index].votes[actor] = d.vote;
+  } else if (op === "guest") {
+    check(
+      text(d.title) &&
+        validDate(d.date) &&
+        Number.isInteger(d.count) &&
+        d.count >= 1 &&
+        d.count <= 99,
+    );
+    f.guests.push({
+      id: f.rev,
+      title: d.title,
+      date: d.date,
+      count: d.count,
+      done: [],
+      expenses: [],
+    });
+  } else if (op.startsWith("guest")) {
+    const g = f.guests.find((g) => g.id === d.id);
+    check(g);
+    if (op === "guestTick") {
+      check(Number.isInteger(d.i) && d.i >= 0 && d.i < 5);
+      g.done[d.i] = g.done[d.i] == null ? actor : null;
+    } else if (op === "guestCost") {
+      check(
+        text(d.title) &&
+          Number.isInteger(d.amount) &&
+          d.amount > 0 &&
+          d.amount <= 99999999 &&
+          g.expenses.length < 100,
+      );
+      g.expenses.push({ title: d.title, amount: d.amount, by: actor });
+    } else if (op === "guestRemoveCost") {
+      check(Number.isInteger(d.i) && g.expenses[d.i]?.by === actor);
+      g.expenses.splice(d.i, 1);
+    } else if (op === "guestArchive") {
+      g.archived = !g.archived;
+    } else check(false);
+  } else {
+    check(validDate(d.id) && d.id === F.monday(d.id) && d.id >= F.start);
+    const wk = F.week(f, d.id);
+    const w = (f.weeks[d.id] ??= { done: {}, away: [false, false], days: {} });
+    if (op === "tick") {
+      const task = wk.entries.find((t) => t.i === d.i);
+      check(task && task.owner === actor && d.id <= F.local());
+      if (task.done) delete w.done[d.i];
+      else w.done[d.i] = actor;
+    } else if (op === "day") {
+      check(Number.isInteger(d.day) && d.day >= 0 && d.day <= 6);
+      w.days[actor] = d.day;
+    } else if (op === "away") {
+      w.away[actor] = !w.away[actor];
+      delete w.pending;
+    } else if (op === "swap") {
+      check(w.pending == null && !w.away.some(Boolean));
+      w.pending = actor;
+    } else if (op === "reply") {
+      check(w.pending != null);
+      if (d.accept) {
+        check(w.pending !== actor);
+        w.swapped = !w.swapped;
+      }
+      delete w.pending;
+    } else check(false);
+  }
+  f.rev++;
+}
+function living(db) {
+  db.exec(
+    "CREATE TABLE IF NOT EXISTS living(id INTEGER PRIMARY KEY,value TEXT NOT NULL)",
+  );
+  const read = () => {
+    const row = db.prepare("SELECT value FROM living WHERE id=?").get(1);
+    return row ? JSON.parse(row.value) : F.seed();
+  };
+  function save(cmd) {
+    const state = read();
+    change(state, cmd, cmd.actor);
+    db.prepare("INSERT OR REPLACE INTO living(id,value) VALUES(?,?)").run(
+      1,
+      JSON.stringify(state),
+    );
+  }
+  return { read, save };
+}
+module.exports = { living, change };

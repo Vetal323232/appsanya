@@ -1,0 +1,330 @@
+.quickFlat,
+.flatGrid {
+  display: grid;
+  gap: var(--gap);
+  margin-top: var(--gap);
+}
+.quickFlat {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.quickFlat button {
+  justify-content: flex-start;
+  text-align: left;
+  padding: 14px 16px;
+  border: 0;
+  gap: 12px;
+}
+.quickFlat small {
+  margin: 0 0 4px;
+}
+.quickFlat b {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.quickFlat i {
+  color: var(--lime);
+}
+.quickFlat button:nth-child(even) i {
+  color: var(--sky);
+}
+.flatGrid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.apartment {
+  background: #b59bff;
+  padding: 22px 24px 17px;
+  color: #121118;
+  border-radius: 18px;
+}
+.apartment small {
+  color: inherit;
+  font-weight: 800;
+}
+.apartment.night {
+  background: #363260;
+  color: #fff;
+}
+.roomPlan {
+  position: relative;
+  max-width: 550px;
+  margin: auto;
+}
+.roomPlan > img:first-child {
+  width: 100%;
+  display: block;
+}
+.roomPlan .tenant {
+  position: absolute;
+  width: 8%;
+  border-radius: 50%;
+  border: 2px solid #111;
+}
+.tenant.t0 {
+  left: 37%;
+  top: 55%;
+}
+.tenant.t1 {
+  left: 52%;
+  top: 37%;
+}
+.apartment.clean .tenant {
+  box-shadow: 0 0 0 4px #c2ff45;
+}
+.spot {
+  position: absolute;
+  min-height: 35px;
+  padding: 9px 13px;
+  font-size: 14px;
+  color: white;
+  background: #141418;
+  border-radius: 32px;
+  border: 2px solid white;
+  transform: translate(-50%, -50%);
+}
+.spot:hover,
+.spot:active {
+  background: #c2ff45;
+  color: #111;
+  transform: translate(-50%, -50%) scale(1.06);
+}
+.kitchen {
+  left: 23%;
+  top: 24%;
+}
+.study {
+  left: 74%;
+  top: 71%;
+}
+.bath {
+  left: 77%;
+  top: 24%;
+}
+.lounge {
+  left: 24%;
+  top: 73%;
+}
+.rules {
+  left: 50%;
+  top: 24%;
+}
+.flatSide .chips {
+  margin-top: 20px;
+}
+#flatWork > .monthNav {
+  margin-top: 16px;
+}
+.taskLine,
+.dateRow {
+  justify-content: flex-start;
+  text-align: left;
+  font-size: 15px;
+  font-weight: 650;
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  padding: 13px 9px;
+  gap: 12px;
+}
+.taskLine i {
+  border: 1px solid #9d9da8;
+  border-radius: 50%;
+  width: 25px;
+  height: 25px;
+  justify-content: center;
+  align-items: center;
+}
+.taskLine:not(.complete) i svg {
+  visibility: hidden;
+}
+.taskLine.complete {
+  color: var(--lime);
+}
+.taskLine.complete i {
+  background: var(--lime);
+  color: #151518;
+  border: 0;
+}
+.taskLine:disabled {
+  opacity: 0.82;
+  cursor: default;
+}
+#flatWork .dateRow:first-of-type {
+  margin-top: 12px;
+}
+#content .chips button,
+#content .monthNav button,
+#content .top button {
+  margin: 0;
+  width: auto;
+  height: auto;
+}
+#content .monthNav {
+  margin: 14px 0;
+}
+#content .monthNav .monthTitle {
+  font-size: 14px;
+}
+#content .taskLine {
+  margin-top: 0;
+}
+.rule {
+  padding: 18px 0;
+  border-bottom: 1px solid var(--line);
+}
+.rule small {
+  margin-top: 7px;
+}
+.rule .chips {
+  margin-top: 10px;
+}
+.won {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--lime);
+}
+#content a {
+  color: var(--sky);
+}
+#content summary {
+  padding: 12px 6px;
+  margin: 0;
+  font-size: 14px;
+}
+#content .pastPick summary {
+  color: var(--muted);
+}
+#content details[open] {
+  border-bottom: 1px solid var(--line);
+}
+#content .suggestRule {
+  gap: 6px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tenant {
+    animation: floatRoom 4s ease-in-out infinite alternate;
+  }
+  .tenant.t1 {
+    animation-delay: -2.4s;
+  }
+  @keyframes floatRoom {
+    to {
+      translate: 9% -28%;
+      rotate: 8deg;
+    }
+  }
+  .won i {
+    animation: in 0.4s;
+  }
+}
+@media (max-width: 1000px) {
+  .quickFlat {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .spot {
+    font-size: 12px;
+    padding: 8px;
+  }
+}
+@media (max-width: 790px) {
+  .flatGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .flatSide {
+    grid-row: 1;
+  }
+  .apartment {
+    padding: 16px 10px;
+  }
+  .apartment h2,
+  .apartment small {
+    padding-inline: 8px;
+  }
+  .quickFlat {
+    gap: 8px;
+  }
+  .quickFlat button {
+    padding: 12px;
+    font-size: 13px;
+    gap: 8px;
+  }
+  .quickFlat small {
+    font-size: 12px;
+  }
+  .flatGrid .chips {
+    gap: 6px;
+  }
+  .taskLine {
+    font-size: 14px;
+  }
+}
+@media (max-width: 490px) {
+  .spot {
+    font-size: 11px;
+    padding: 8px 6px;
+    border-width: 1px;
+    min-height: 32px;
+  }
+  .quickFlat i {
+    display: none;
+  }
+  .quickFlat b {
+    white-space: normal;
+  }
+  .flatSide .chips button {
+    padding: 9px;
+    font-size: 12px;
+  }
+  .flatSide .chips i {
+    display: none;
+  }
+  .tenant.t1 {
+    top: 42%;
+  }
+}
+.dust {
+  position: absolute;
+  width: 7px;
+  height: 6px;
+  border-radius: 50%;
+  background: #866347;
+  box-shadow:
+    5px -6px 0 -1px #99775c,
+    -4px -7px 0 -2px #735a43;
+  pointer-events: none;
+}
+.dust0 {
+  left: 48%;
+  top: 60%;
+}
+.dust1 {
+  left: 30%;
+  top: 39%;
+}
+.dust2 {
+  left: 13%;
+  top: 40%;
+}
+.dust3 {
+  left: 20%;
+  top: 84%;
+}
+.dust4 {
+  left: 61%;
+  top: 76%;
+}
+.dust5 {
+  left: 87%;
+  top: 37%;
+}
+.apartment {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+#flatWork {
+  scroll-margin: 12px;
+}

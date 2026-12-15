@@ -2,6 +2,7 @@ import { authenticate, setup } from "./auth.mjs";
 import { DurableObject } from "cloudflare:workers";
 import model from "./household.js";
 import valid from "./valid.js";
+import { push } from "./push.mjs";
 
 function sqlite(storage) {
   const exec = (query, ...args) => storage.sql.exec(query, ...args);
@@ -37,16 +38,22 @@ export class House extends DurableObject {
     );
     setup(this.db);
     this.home = model.household(this.db, valid);
+    this.push = push(this.db, this.home);
+  }
+  async notify(time) {
+    await this.push.notify(new Date(time));
   }
   async fetch(request) {
     try {
       const auth = await authenticate(request, this.env, this.db);
-      if (auth) return auth;
+      if (auth instanceof Response) return auth;
+      if (new URL(request.url).pathname === "/push")
+        return await this.push.handle(request, auth);
       if (request.method === "POST") {
         const body = await request.text();
         if (body.length > 65536) return reply(null, 413);
         const data = JSON.parse(body);
-        this.home.commit(data);
+        this.home.commit({ ...data, actor: auth.owner });
       } else if (request.method !== "GET") return reply(null, 405);
       return reply(this.home.state());
     } catch (err) {
@@ -55,9 +62,20 @@ export class House extends DurableObject {
   }
 }
 export default {
+  async scheduled(event, env) {
+    const now = new Date(event.scheduledTime);
+    const hour = now.toLocaleTimeString("en-GB", {
+      timeZone: "Europe/Zurich",
+      hour: "2-digit",
+    });
+    if (hour === "09" || hour === "19")
+      await env.HOUSE.get(env.HOUSE.idFromName("flat")).notify(
+        event.scheduledTime,
+      );
+  },
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
-    if (!["/state", "/auth"].includes(path)) return reply(null, 404);
+    if (!["/state", "/auth", "/push"].includes(path)) return reply(null, 404);
     const obj = env.HOUSE.get(env.HOUSE.idFromName("flat"));
     return obj.fetch(request);
   },

@@ -20,6 +20,10 @@ const assets = {
   "/app.js": "app.js",
   "/split.js": "split.js",
   "/home.js": "home.js",
+  "/flat.js": "flat.js",
+  "/living.js": "living.js",
+  "/living.css": "living.css",
+  "/flat.svg": "flat.svg",
   "/home.css": "home.css",
   "/buy.svg": "buy.svg",
   "/chore.svg": "chore.svg",
@@ -113,4 +117,3 @@ http
     }
   })
   .listen(port, "0.0.0.0", () => console.log("http://" + local));
-

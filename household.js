@@ -120,6 +120,7 @@ function nextDate(item, done) {
 }
 
 function household(db, validEntry) {
+  const flat = require("./living").living(db);
   db.exec(
     "CREATE TABLE IF NOT EXISTS items(id INTEGER PRIMARY KEY AUTOINCREMENT,value TEXT NOT NULL)",
   );
@@ -131,7 +132,11 @@ function household(db, validEntry) {
       .prepare("SELECT * FROM " + table + " ORDER BY id DESC")
       .all()
       .map(unpack);
-  const state = () => ({ entries: all("entries"), items: all("items") });
+  const state = () => ({
+    entries: all("entries"),
+    items: all("items"),
+    flat: flat.read(),
+  });
   function find(table, ref) {
     check(Number.isSafeInteger(ref.id));
     const row = db
@@ -251,20 +256,21 @@ function household(db, validEntry) {
     check(false);
   }
   function apply(command) {
-      if (command.action === "batch") {
-        check(
-          Array.isArray(command.data) &&
-            command.data.length > 0 &&
-            command.data.length <= 300,
-        );
-        for (const item of command.data) {
-          check(["item", "finish"].includes(item.action));
-          change(item);
-        }
-      } else change(command);
+    if (command.action === "flat") return flat.save(command);
+    if (command.action === "batch") {
+      check(
+        Array.isArray(command.data) &&
+          command.data.length > 0 &&
+          command.data.length <= 300,
+      );
+      for (const item of command.data) {
+        check(["item", "finish"].includes(item.action));
+        change(item);
+      }
+    } else change(command);
   }
   function commit(command) {
-    if(db.transactionSync)return db.transactionSync(()=>apply(command));
+    if (db.transactionSync) return db.transactionSync(() => apply(command));
     db.exec("BEGIN IMMEDIATE");
     try {
       apply(command);

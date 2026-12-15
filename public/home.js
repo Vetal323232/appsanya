@@ -7,7 +7,7 @@ const pages = {
   event: ["Планы", "calendar"],
 };
 const meta = {
-  buy: ["Покупки", "Добавить товар", "Товар", "Например, молоко"],
+  buy: ["Покупки", "Добавить товар", "Товар", "Например, средство для посуды"],
   stock: ["Запасы", "В запасы", "Продукт", "Например, йогурт"],
   chore: ["Домашние дела", "Добавить дело", "Что сделать?", "Пропылесосить"],
   bill: ["Счета", "Добавить счёт", "За что платим?", "Аренда квартиры"],
@@ -236,7 +236,7 @@ function calendar(parent) {
     append(grid, "small", d);
   const start = calMonth + "-01";
   const offset = (new Date(start).getUTCDay() + 6) % 7;
-  const dated = due();
+  const dated = [...due(), ...flatEvents(calMonth)];
   for (let i = 0; i < offset; i++) append(grid, "span");
   for (let day = 0; day < 31; day++) {
     const date = dayAfter(start, day);
@@ -263,6 +263,8 @@ function calendar(parent) {
 function daySheet(date) {
   show(niceDate(date, { weekday: "long", month: "long", day: "numeric" }));
   const area = $("content");
+  for (const e of flatEvents(date.slice(0, 7)).filter((i) => i.date === date))
+    btn(area, e.title, e.open, "flat", "next");
   for (const i of due().filter((d) => d.date === date)) itemRow(area, i);
   for (const type of ["event", "chore", "meal", "bill"])
     btn(area, meta[type][1], () => editor(type, { date }), "", "plus");
@@ -271,9 +273,12 @@ function renderHome() {
   $("overview").inert = !lastDay;
   if (currentPage === "home") {
     calendar(clear("month"));
+    renderFlat();
     const tiles = clear("tiles");
     for (const type of ["buy", "chore", "bill"]) {
       const open = active(type);
+      if (type === "chore")
+        open.push(...Flat.week(flat, today()).entries.filter((i) => !i.done));
       const card = node(tiles, "article", "tile " + type);
       const go = btn(
         card,
@@ -333,9 +338,8 @@ function renderHome() {
         "Здесь появятся ближайшие дела, счета, встречи и сроки годности.",
       );
       suggestions(agenda, [
-        ["Вынести мусор", "chore"],
-        ["Купить продукты", "chore"],
-        ["Вечер кино", "event"],
+        ["Стирка", "chore"],
+        ["Помыть окна", "chore"],
       ]);
     } else {
       for (const i of list.slice(0, 5)) itemRow(agenda, i);
@@ -740,7 +744,7 @@ function batchBuy(value = "") {
     max: 3000,
     required: true,
     value,
-    hint: "Молоко\nХлеб\nЯблоки",
+    hint: "Губки\nМыло\nБумажные полотенца",
   });
   lines.rows = 7;
   node(f, "button", "primary", "Добавить список");
@@ -799,6 +803,7 @@ function draw(prev, callback, container) {
 
 function workspace() {
   const type = currentPage;
+  renderWork(type);
   const mast = clear("mast"),
     list = clear("workList"),
     past = clear("past"),
@@ -842,7 +847,7 @@ function workspace() {
                 .map((i) => i.title)
                 .join(", ")
                 .slice(0, 100),
-              category: "Продукты",
+              category: "Для дома",
             },
             basket,
           ),
@@ -869,7 +874,7 @@ function workspace() {
         "Укажите срок годности. Покажем в календаре, что пора съесть.",
       );
     for (const i of stock) itemRow(tools, i);
-    head(extra, "Часто покупаете");
+    head(extra, "Быстро добавить");
     const counts = new Map();
     for (const i of archive("buy"))
       counts.set(i.title, (counts.get(i.title) || 0) + 1);
@@ -878,15 +883,11 @@ function workspace() {
         [...counts.keys()]
           .sort((a, b) => counts.get(b) - counts.get(a))
           .concat([
-            "Молоко",
-            "Хлеб",
-            "Яйца",
             "Мусорные пакеты",
-            "Кофе",
+            "Бумажные полотенца",
             "Мыло",
-            "Рис",
-            "Сыр",
-            "Бананы",
+            "Губки",
+            "Средство для пола",
           ]),
       ),
     ]
@@ -911,7 +912,7 @@ function workspace() {
     const chores = active(type)
       .filter((i) => !onlyMine || i.owner === me())
       .sort(sortDue);
-    const top = head(list, "Дежурства · " + chores.length);
+    const top = head(list, "Другие дела · " + chores.length);
     btn(
       top,
       onlyMine ? "Показать все" : "Только мои",
@@ -931,10 +932,9 @@ function workspace() {
     for (const i of chores) itemRow(list, i);
     const week = { repeat: "week", rotate: true };
     suggestions(list, [
-      ["Вынести мусор", type, week],
-      ["Помыть пол", type, week],
-      ["Ванная", type, week],
-      ["Помыть посуду", type, { repeat: "day", rotate: true }],
+      ["Помыть окна", type],
+      ["Убрать балкон", type],
+      ["Стирка", type, week],
     ]);
     head(tools, "Кто сколько сделал");
     hint(tools, "Выполнено · " + monthName(today().slice(0, 7)));
@@ -945,7 +945,7 @@ function workspace() {
       meter(tools, name, done.filter((i) => i.by === n).length, done.length, n),
     );
     head(extra, "Чья очередь?");
-    hint(extra, "Случайный выбор для спора о том, кто сегодня моет посуду.");
+    hint(extra, "Случайно выберите, кто возьмёт дополнительное дело.");
     const picker = node(extra, "div", "chips");
     btn(
       picker,
@@ -976,8 +976,8 @@ function workspace() {
       hint(list, "Выберите дату в календаре или добавьте свой первый план.");
     for (const i of events) itemRow(list, i);
     suggestions(list, [
-      ["Гости", "event"],
-      ["Вывоз бумаги", "event"],
+      ["Встреча", "event"],
+
       ["Стирка", "chore"],
     ]);
     calendar(tools);
@@ -1190,6 +1190,15 @@ function exportDates(events) {
     lines.push(
       "SUMMARY:" + escapeText(i.title),
       "DESCRIPTION:" + escapeText(i.detail || ""),
+      ...(i.alarm
+        ? [
+            "BEGIN:VALARM",
+            "TRIGGER:PT0M",
+            "ACTION:DISPLAY",
+            "DESCRIPTION:" + escapeText(i.title),
+            "END:VALARM",
+          ]
+        : []),
       "END:VEVENT",
     );
   }
@@ -1215,7 +1224,7 @@ function exportDates(events) {
     lines.map(fold).join("\r\n"),
   );
 }
-if(!document.querySelector('script[src="/online.js"]')){
+if (!document.querySelector('script[src="/online.js"]')) {
   profile();
   route(requestedPage(), false);
   init();

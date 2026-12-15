@@ -61,7 +61,8 @@ export async function authenticate(req, env, db) {
         Date.now(),
       )
       .toArray()[0];
-  if (pathname === "/state") return lookup() ? null : deny();
+  if (pathname === "/state" || pathname === "/push")
+    return lookup() ? { owner: lookup().owner, digest } : deny();
   if (
     pathname !== "/auth" ||
     req.method !== "POST" ||

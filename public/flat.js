@@ -1,0 +1,149 @@
+const Flat = (() => {
+  const start = "2026-12-14";
+  const add = (date, days) =>
+    new Date(Date.parse(date) + 86400000 * days).toISOString().slice(0, 10);
+  const monday = (date) => add(date, -((new Date(date).getUTCDay() + 6) % 7));
+  const number = (date) =>
+    Math.floor((Date.parse(date) - Date.parse(start)) / 604800000);
+  const local = (d = new Date()) =>
+    d.toLocaleDateString("sv-SE", { timeZone: "Europe/Zurich" });
+  const tasks = [
+    "Пропылесосить кухню и коридор",
+    "Помыть полы на кухне и в коридоре",
+    "Протереть кухонные поверхности",
+    "Убрать комнату Виталика",
+    "Убрать комнату Сани",
+    "Вымыть ванную и туалет",
+  ];
+  const rules = [
+    "Моем посуду за собой сразу после еды",
+    "После готовки протираем плиту и стол",
+    "Оставляем ванную чистой после себя",
+    "Каждый убирает свою комнату сам",
+    "Предупреждаем друг друга о гостях заранее",
+    "Заканчиваем уборку до вечера воскресенья",
+  ];
+  const seed = () => ({
+    rev: 0,
+    weeks: {},
+    rules: rules.map((title) => ({ title, votes: [0, 0] })),
+    guests: [],
+  });
+  function week(f, date) {
+    const id = monday(date),
+      n = number(id),
+      w = f.weeks[id] || {},
+      away = w.away || [false, false];
+    const owner = (who) => (away[who] ? (away[1 - who] ? null : 1 - who) : who);
+    const lead = owner((((n % 2) + 2) % 2) ^ Number(!!w.swapped));
+    const bath = n % 2 === 0 ? owner(Math.abs(n / 2) % 2) : null;
+    const entries = tasks.flatMap((title, i) => {
+      const assigned =
+        i === 5 ? bath : i < 3 ? lead : away[i - 3] ? null : i - 3;
+      const by = w.done?.[i];
+      if (assigned === null && by == null) return [];
+      const person = by ?? assigned;
+      return [
+        {
+          title,
+          i,
+          id,
+          owner: person,
+          done: by != null,
+          date: add(id, w.days?.[person] ?? 6),
+        },
+      ];
+    });
+    return {
+      id,
+      away,
+      lead,
+      bath,
+      entries,
+      pending: w.pending,
+      swapped: w.swapped,
+      days: w.days || {},
+    };
+  }
+  // Basel-Stadt, Abfuhrplan H 2026/2027. Only published collection dates.
+  const source = [
+    "https://media.bs.ch/original_file/b400851303e4b92d6faf9f4efb1f6fe1c1ef9b2c/val-rz-2-tiefbauamt-bs-zonenabfuhrplan-zone-h-2026-low.pdf",
+    "https://media.bs.ch/original_file/7e5f742523b9cca3af273e8cf02b9719473b4615/zone-h-0.pdf",
+  ];
+  const waste = [
+    "Бытовой мусор и мелкий габарит",
+    "Бумага и картон",
+    "Металл",
+    "Крупногабаритные отходы",
+    "Негорючие отходы",
+    "Садовые отходы",
+    "Измельчение веток",
+  ];
+  const info = [
+    "Bebbi-Sagg или чипованный контейнер. Для мелких габаритных вещей нужна марка.",
+    "Бесплатно. Свяжите бумагу и картон в отдельные пачки.",
+    "Для домохозяйств бесплатно. Если одна вещь тяжелее 40 кг, нужна заявка.",
+    "Заявка до 12:00 накануне и марка Sperrgut.",
+    "Заявка до 12:00 накануне и марка Sperrgut.",
+    "Чипованный контейнер или ёмкость до 60 л с маркой Grüngut.",
+    "Заявка до 12:00 предыдущего рабочего дня.",
+  ];
+  const schedule = [];
+  function pickup(date, k) {
+    schedule.push({
+      date,
+      k,
+      title: waste[k],
+      detail: info[k],
+      id: "basel-H-" + date + "-" + k,
+    });
+  }
+  for (let date = start; date < "2028-01-01"; date = add(date, 1)) {
+    const dow = new Date(date).getUTCDay();
+    if (
+      [2, 5].includes(dow) &&
+      !["2026-12-25", "2027-01-01", "2027-03-26"].includes(date)
+    )
+      pickup(date, 0);
+    if (
+      dow === 1 &&
+      (date === "2026-12-21" ||
+        (date >= "2027-01-01" && !["2027-03-29", "2027-05-17"].includes(date)))
+    )
+      pickup(date, 5);
+  }
+  for (let date = "2027-01-13"; date < "2028-01-01"; date = add(date, 14))
+    pickup(date, 1);
+  pickup("2026-12-23", 1);
+  pickup("2026-12-17", 2);
+  for (const d of [16, 30]) pickup("2026-12-" + d, 3);
+  for (const [k, dates] of [
+    [2, "04-14 08-04 11-24"],
+    [
+      3,
+      "01-06 02-03 03-03 03-31 04-28 05-26 06-23 07-21 08-18 09-15 10-13 11-10 12-08",
+    ],
+    [6, "02-25 04-15 06-17 09-09 11-25"],
+  ]) {
+    for (const d of dates.split(" ")) {
+      pickup("2027-" + d, k);
+      if (k === 3) pickup("2027-" + d, 4);
+    }
+  }
+  schedule.sort((a, b) => a.date.localeCompare(b.date));
+  return {
+    start,
+    add,
+    monday,
+    number,
+    local,
+    tasks,
+    seed,
+    week,
+    schedule,
+    source,
+    waste,
+    info,
+  };
+})();
+if (typeof module !== "undefined") module.exports = Flat;

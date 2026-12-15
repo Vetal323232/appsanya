@@ -44,12 +44,7 @@ const parse = (v) =>
   /^\d{1,6}([.,]\d{0,2})?$/.test(v.trim())
     ? Math.round(Number(v.replace(",", ".")) * 100)
     : NaN;
-const today = () => {
-  const d = new Date();
-  return new Date(+d - d.getTimezoneOffset() * 60000)
-    .toISOString()
-    .slice(0, 10);
-};
+const today = () => Flat.local();
 let payment = false,
   payer = 0,
   editing,
@@ -101,11 +96,16 @@ function warn(message = "") {
 async function api(path, method = "GET", body) {
   const response = await fetch("/" + path, {
     method,
-    headers: window.cloudMode?{"X-Flat":"1"}:{ Authorization: "Bearer " + key },
+    headers: window.cloudMode
+      ? { "X-Flat": "1" }
+      : { Authorization: "Bearer " + key },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(6000),
   });
-  if(response.status===403&&window.cloudMode){location.reload();throw Error("Войдите заново")}
+  if (response.status === 403 && window.cloudMode) {
+    location.reload();
+    throw Error("Войдите заново");
+  }
   if (!response.ok)
     throw Error(
       response.status === 409
@@ -132,10 +132,11 @@ async function refresh(command) {
     if (
       command ||
       lastDay !== today() ||
-      JSON.stringify({ entries: rows, items }) !== JSON.stringify(updated)
+      JSON.stringify({ entries: rows, items, flat }) !== JSON.stringify(updated)
     ) {
       rows = updated.entries;
       items = updated.items;
+      flat = updated.flat;
       lastDay = today();
       render();
     }
@@ -511,7 +512,7 @@ function reset(e) {
   else if (links[0]?.type === "buy")
     links.forEach((i) => addLine({ title: i.title }));
   $("heading").textContent = editing ? "Изменить операцию" : "Новая операция";
-  $("category").value = e?.category || (e?.id ? "Другое" : "Продукты");
+  $("category").value = e?.category || (e?.id ? "Другое" : "Для дома");
   payment = e?.kind === "payment";
   payer = e?.payer ?? me();
   $("date").value = e?.date || today();
@@ -646,7 +647,10 @@ async function init() {
   if (key) localStorage.keyToken = key;
   if (location.hash) history.replaceState(null, "", "/");
   if ((await refresh()) && onboarding) $("profile").click();
-  setInterval(() => {
-    if (!document.hidden && !$("save").disabled) refresh();
-  }, location.protocol==="https:"?15000:3500);
+  setInterval(
+    () => {
+      if (!document.hidden && !$("save").disabled) refresh();
+    },
+    location.protocol === "https:" ? 15000 : 3500,
+  );
 }
