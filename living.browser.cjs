@@ -39,8 +39,10 @@ const assert = require("node:assert/strict");
     await p.click(".flatSide button:has-text('График')");
     await p.waitForSelector("#flatWork .flatGrid");
     await p.screenshot({ path: "duty.png" });
-    await p.click("#flatWork button:has-text('Предложить обмен')");
-    await p.waitForSelector("#flatWork button:has-text('Отозвать обмен')");
+    await p.click("#flatWork button[aria-label='Следующая неделя']");
+    await p.click(".shiftSummary .flat");
+    await p.click("#content button:has-text('Предложить замену')");
+    await p.waitForSelector("#flatWork button:has-text('Отозвать запрос')");
     assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
     console.log("Living flows OK");
   } finally {

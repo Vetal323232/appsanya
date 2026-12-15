@@ -52,7 +52,9 @@
       <div id="overview">
         <section class="hero">
           <div class="intro">
-            <div class="label">Общий баланс</div>
+            <button id="explain" type="button" aria-haspopup="dialog">
+              Как считается баланс <i data-icon="next"></i>
+            </button>
             <div class="total" aria-live="polite">
               <span id="balance">0.00</span> CHF
             </div>
@@ -249,34 +251,33 @@
           >Что купили?<input
             id="title"
             maxlength="100"
-            placeholder="Например, мусорные пакеты"
+            placeholder="Например, пакеты 8,50"
+            enterkeyhint="next"
             required
         /></label>
-        <div class="pair">
-          <label
-            >Сумма<span class="money"
-              ><input
-                required
-                inputmode="decimal"
-                placeholder="0.00"
-                id="amount"
-              /><b>CHF</b></span
-            ></label
-          >
-          <label>Дата<input type="date" required id="date" /></label>
-        </div>
+        <button id="takePrice" type="button" hidden></button>
+        <label
+          >Сумма<span class="money"
+            ><input
+              required
+              inputmode="decimal"
+              placeholder="0.00"
+              id="amount"
+            /><b>CHF</b></span
+          ></label
+        >
         <div>
           <span id="who">Кто оплатил?</span>
           <div class="choice" id="payers">
-            <button type="button"><img src="/v.svg" />Виталик</button
-            ><button type="button"><img src="/s.svg" />Саня</button>
+            <button type="button"><img src="/v.svg" alt="" />Виталик</button
+            ><button type="button"><img src="/s.svg" alt="" />Саня</button>
           </div>
         </div>
         <label id="how"
           >Как разделить?<select id="split">
             <option value="half">Поровну (50/50)</option>
             <option value="other">За другого</option>
-            <option value="custom">Своя доля</option>
+            <option value="custom">Указать долю вручную</option>
             <option value="receipt">По позициям чека</option>
           </select></label
         >
@@ -292,15 +293,23 @@
           </button>
           <p id="remainder" aria-live="polite"></p>
         </fieldset>
-        <label id="categoryLabel"
-          >Категория<select id="category"></select
-        ></label>
         <label hidden id="extra"
           ><span></span
           ><input inputmode="decimal" id="share" placeholder="0.00"
         /></label>
-        <div hidden id="preview"></div>
-        <button class="primary" id="save">＋ Добавить расход</button>
+        <div class="pair">
+          <label id="expenseDate"
+            >Дата<input type="date" required id="date"
+          /></label>
+          <label id="categoryLabel"
+            >Категория<select id="category"></select
+          ></label>
+        </div>
+        <div class="entryResult" aria-live="polite">
+          <div hidden id="preview"></div>
+          <strong hidden id="projected"></strong>
+        </div>
+        <button class="primary" id="save">Добавить расход</button>
       </form>
     </dialog>
     <dialog id="modal" aria-labelledby="modalTitle">

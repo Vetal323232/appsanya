@@ -18,9 +18,26 @@ const secret = crypto
   .createHmac("sha256", require("./" + file)[2])
   .update("flat-pin-v1")
   .digest("hex");
+const faceitFile = dir + "/faceit.json";
+const faceit = fs.existsSync(faceitFile)
+  ? {
+      FACEIT_PROFILES: JSON.parse(fs.readFileSync(faceitFile, "utf8")).join(
+        ",",
+      ),
+      FACEIT_STORAGE_KEY: crypto
+        .createHmac("sha256", require("./" + file)[2])
+        .update("faceit-storage-v1")
+        .digest("hex"),
+    }
+  : {};
 fs.writeFileSync(
   dir + "/hashes.json",
-  JSON.stringify({ V_HASH: hashes[0], S_HASH: hashes[1], PIN_SECRET: secret }),
+  JSON.stringify({
+    V_HASH: hashes[0],
+    S_HASH: hashes[1],
+    PIN_SECRET: secret,
+    ...faceit,
+  }),
 );
 const target = "cloud-assets/";
 fs.mkdirSync(target, { recursive: true });

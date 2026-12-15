@@ -214,6 +214,7 @@ $("profile").onclick = () => {
       n === me() ? "check" : null,
     ),
   );
+  btn($("content"), "Настроить главную", homeSettings, "flat", "filter");
 };
 function months(parent, m, onChange) {
   const row = node(parent, "div", "monthNav");
@@ -269,6 +270,77 @@ function daySheet(date) {
   for (const type of ["event", "chore", "meal", "bill"])
     btn(area, meta[type][1], () => editor(type, { date }), "", "plus");
 }
+const homeSections = [
+  ["now", ".nowList", "Сегодня и просроченные дела"],
+  ["quick", ".quickFlat", "Дежурство, вывоз, правила и гости"],
+  ["tasks", ".flatSide", "Моя уборка"],
+  ["map", ".apartment", "Интерактивная квартира"],
+  ...(window.cloudMode || document.querySelector('script[src="/online.js"]')
+    ? [["ratings", "#ratings", "FACEIT · CS2"]]
+    : []),
+  ["actions", "#tiles", "Покупки, дела и счета"],
+  ["later", "#agenda", "На очереди"],
+  ["notes", "#board", "Доска записок"],
+];
+const homeKey = () => "homeHidden." + me();
+function hiddenSections() {
+  return new Set((localStorage.getItem(homeKey()) || "").split(","));
+}
+function homeSettings() {
+  show(
+    "Моя главная",
+    "Выбери, что показывать на этом устройстве. Баланс останется наверху. Скрытые записи сохранятся.",
+  );
+  const form = node($("content"), "form", "editor homeSettings");
+  const hidden = hiddenSections();
+  const checks = homeSections.map(([name, , label]) =>
+    field(form, name, label, { check: true, value: !hidden.has(name) }),
+  );
+  const options = node(form, "div", "chips");
+  btn(options, "Только главное", () => {
+    for (const input of checks)
+      input.checked = ["now", "quick", "tasks"].includes(input.name);
+  });
+  btn(options, "Показать всё", () =>
+    checks.forEach((input) => (input.checked = true)),
+  );
+  node(form, "button", "primary", "Сохранить");
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    try {
+      localStorage.setItem(
+        homeKey(),
+        checks
+          .filter((input) => !input.checked)
+          .map((input) => input.name)
+          .join(","),
+      );
+    } catch {
+      return toast(
+        "Браузер не разрешил сохранить настройки на устройстве",
+        true,
+      );
+    }
+    modal.close();
+    renderHome();
+    if (currentPage === "home") window.scrollTo(0, 0);
+    toast("Настройки сохранены");
+  };
+}
+function applyHomeSettings() {
+  const hidden = hiddenSections();
+  for (const [name, selector] of homeSections) {
+    const area = $("hub").querySelector(selector);
+    if (area) area.hidden = hidden.has(name);
+  }
+  for (const container of $("hub").querySelectorAll(".flatGrid,.columns")) {
+    const count = container.querySelectorAll(":scope > :not([hidden])").length;
+    container.hidden = !count;
+    container.classList.toggle("single", count === 1);
+  }
+  if (window.cloudMode) refreshRatings();
+}
+btn($("hub"), "Настроить главную", homeSettings, "homeSetup", "filter");
 function renderHome() {
   $("overview").inert = !lastDay;
   if (currentPage === "home") {
@@ -322,7 +394,44 @@ function renderHome() {
         "plus",
       ).setAttribute("aria-label", meta[type][1]);
     }
+    const list = due();
+    const urgent = hiddenSections().has("now")
+      ? []
+      : list.filter(
+          (i) =>
+            i.date &&
+            i.date <= today() &&
+            (i.type !== "chore" || i.owner === me() || i.owner === 2),
+        );
+    if (urgent.length) {
+      const now = node($("flatHome"), "section", "panel nowList");
+      $("flatHome").prepend(now);
+      const top = head(
+        now,
+        urgent.some((i) => i.date < today()) ? "Пора сделать" : "Сегодня",
+      );
+      btn(
+        top,
+        niceDate(today()),
+        () => daySheet(today()),
+        "smallButton",
+        "calendar",
+      );
+      for (const i of urgent.slice(0, 3)) itemRow(now, i);
+      if (urgent.length > 3)
+        btn(
+          now,
+          "Ещё " + (urgent.length - 3),
+          () => {
+            show("Сегодня и раньше");
+            for (const i of urgent) itemRow($("content"), i);
+          },
+          "flat",
+          "next",
+        );
+    }
     const agenda = clear("agenda");
+    const rest = list.filter((i) => !urgent.includes(i));
     const top = head(
       agenda,
       "На очереди",
@@ -331,20 +440,25 @@ function renderHome() {
     );
     icon(top, "clock", 23);
     top.prepend(top.lastChild);
-    const list = due();
-    if (!list.length) {
-      hint(
-        agenda,
-        "Здесь появятся ближайшие дела, счета, встречи и сроки годности.",
-      );
+    if (!rest.length) {
+      hint(agenda, "Ближайших планов нет. Добавьте дело или встречу.");
       suggestions(agenda, [
         ["Стирка", "chore"],
         ["Помыть окна", "chore"],
       ]);
     } else {
-      for (const i of list.slice(0, 5)) itemRow(agenda, i);
-      if (list.length > 5)
-        btn(agenda, "Все планы", () => route("event"), "flat", "next");
+      for (const i of rest.slice(0, 5)) itemRow(agenda, i);
+      if (rest.length > 5)
+        btn(
+          agenda,
+          "Все планы",
+          () => {
+            show("Все планы");
+            for (const i of rest) itemRow($("content"), i);
+          },
+          "flat",
+          "next",
+        );
     }
     const board = clear("board");
     const heading = head(
@@ -372,6 +486,7 @@ function renderHome() {
       if (i.detail) append(note, "p", i.detail);
       append(note, "small", resident(i.owner));
     }
+    applyHomeSettings();
   } else if (currentPage === "money") finance();
   else workspace();
 }
@@ -1017,11 +1132,23 @@ function renderArchive(container, types) {
   }
   more();
 }
-function meter(parent, label, value, total, index, isMoney = false) {
+function meter(
+  parent,
+  label,
+  value,
+  total,
+  index,
+  isMoney = false,
+  showTotal = false,
+) {
   const group = node(parent, "div", "meter");
   const top = node(group, "div", "top");
   append(top, "span", label);
-  append(top, "strong", isMoney ? money(value) : value);
+  append(
+    top,
+    "strong",
+    isMoney ? money(value) : showTotal ? value + " из " + total : value,
+  );
   const bar = append(group, "progress");
   bar.max = Math.max(1, total);
   bar.value = value;

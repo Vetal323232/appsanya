@@ -8,7 +8,7 @@
   "assets": {
     "directory": "./cloud-assets",
     "binding": "ASSETS",
-    "run_worker_first": ["/auth", "/state", "/share", "/seed", "/key", "/push"],
+    "run_worker_first": ["/auth", "/state", "/share", "/seed", "/key", "/push", "/faceit"],
   },
   "durable_objects": {
     "bindings": [{ "name": "HOUSE", "class_name": "House" }],

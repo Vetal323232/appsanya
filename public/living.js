@@ -52,6 +52,7 @@ function renderFlat() {
       : today();
   const w = Flat.week(flat, today()),
     next = Flat.schedule.find((i) => i.date >= cutoff && i.k <= 1);
+  const ledger = Flat.duties(flat);
   const bar = node(root, "div", "quickFlat");
   function quick(label, value, iconName, click) {
     const b = btn(bar, "", click, "", iconName);
@@ -60,48 +61,62 @@ function renderFlat() {
     append(t, "b", value);
   }
   quick(
-    "На этой неделе",
-    w.lead == null ? "Отпуск" : "Дежурит " + names[w.lead],
+    w.repayment ? "В счёт долга" : "Дежурный недели",
+    w.lead == null ? "Отпуск" : names[w.lead],
     "tasks",
     () => goWeek(),
   );
   quick(
-    "Вывоз · Базель",
-    next
-      ? when(next.date) + " · " + (next.k ? "Бумага и картон" : "Мусор")
-      : "Обновить даты",
+    next ? "Вывоз · " + when(next.date).toLowerCase() : "Вывоз · Базель",
+    next ? (next.k ? "Бумага и картон" : "Мусор") : "Обновить даты",
     "calendar",
-    () => wasteSheet(),
+    () => wasteSheet(next?.date, "all"),
   );
+  const votes = flat.rules.filter((r) => !r.votes[me()]).length;
   quick(
     "Правила хаты",
-    flat.rules.filter((r) => r.votes.every((v) => v === 1)).length + " принято",
+    votes ? "На голосовании · " + votes : "Все правила",
     "check",
     rulesSheet,
   );
+  const visit = flat.guests
+    .filter((g) => !g.archived && g.date >= today())
+    .sort(sortDue)[0];
   quick(
-    "Гости",
-    flat.guests.find((g) => !g.archived)?.title || "Запланировать",
+    visit ? "Гости · " + when(visit.date).toLowerCase() : "Гости",
+    visit?.title || "Запланировать",
     "plus",
     guests,
   );
   const duo = node(root, "div", "flatGrid");
   apartment(node(duo, "section", "apartment"), w);
   const side = node(duo, "section", "panel flatSide");
-  btn(head(side, "Моя неделя"), "Изменить", editSchedule, "smallButton");
+  btn(head(side, "Моя уборка"), "Изменить", editSchedule, "smallButton");
+  if (ledger.net)
+    btn(side, dutyText(ledger.net), dutySheet, "dutyLink", "transfer");
   const mine = w.entries.filter((i) => i.owner === me());
-  meter(
-    side,
-    names[me()] + " · до " + niceDate(mine[0]?.date || Flat.add(w.id, 6)),
-    mine.filter((t) => t.done).length,
-    mine.length,
-    0,
-  );
-  if (w.pending != null)
+  if (mine.length)
+    meter(
+      side,
+      names[me()] + " · до " + niceDate(mine[0]?.date || Flat.add(w.id, 6)),
+      mine.filter((t) => t.done).length,
+      mine.length,
+      0,
+      false,
+      true,
+    );
+  const pending = Object.keys(flat.weeks)
+    .sort()
+    .find((id) => id >= nowWeek() && flat.weeks[id].pending != null);
+  if (pending)
     btn(
       side,
-      w.pending === me() ? "Ждём ответа на обмен" : "Предложен обмен",
-      () => goWeek(),
+      (flat.weeks[pending].pending === me()
+        ? "Ждём ответа"
+        : "Запрос на замену") +
+        " · " +
+        niceDate(pending),
+      () => goWeek(pending),
       "flat",
       "transfer",
     );
@@ -118,12 +133,15 @@ function taskLine(area, t) {
     area,
     t.title,
     async () => {
+      const before = Flat.duties(flat).net;
       const ok = await sendFlat(
         "tick",
         { id: t.id, i: t.i },
         t.done ? "Снова в списке" : "Готово · +10 очков",
       );
-      if (ok && !t.done) {
+      if (ok && before !== Flat.duties(flat).net)
+        toast(dutyText(Flat.duties(flat).net));
+      else if (ok && !t.done) {
         if (currentPage === "home") celebrate();
         const total = points(flat).length;
         const finished = Flat.week(flat, t.id).entries.every((e) => e.done);
@@ -142,7 +160,170 @@ function taskLine(area, t) {
     "check",
   );
   b.setAttribute("aria-pressed", t.done);
+  if (t.role === "lead" && area.closest("#flatWork")) {
+    append(b.querySelector("span"), "small", "Дежурство");
+  }
   b.disabled = !mine || t.id > nowWeek();
+}
+function dutyText(net) {
+  if (!net) return "Долгов по дежурствам нет";
+  const owed = net > 0 ? 0 : 1;
+  return (
+    names[1 - owed] +
+    " должен " +
+    to[owed] +
+    " " +
+    tally(Math.abs(net), "смену", "смены", "смен")
+  );
+}
+function dutySheet() {
+  const { history, counts, net, planned } = Flat.duties(flat);
+  show("Дежурства", dutyText(net));
+  const area = $("content");
+  for (const n of [0, 1]) {
+    const line = node(area, "div", "top dutyStat");
+    append(line, "strong", names[n]);
+    append(line, "b", tally(counts[n], "смена", "смены", "смен"));
+  }
+  hint(
+    area,
+    "Смена засчитана, когда отмечены все дела «Дежурство». Личные дела и ванная идут отдельно. Отпуск не создаёт долг.",
+  );
+  if (planned.size) {
+    append(area, "h3", "В счёт долга");
+    for (const id of planned)
+      btn(
+        area,
+        niceDate(id) +
+          " — " +
+          niceDate(Flat.add(id, 6)) +
+          " · " +
+          names[net > 0 ? 1 : 0],
+        () => goWeek(id),
+        "flat",
+        "calendar",
+      );
+    hint(
+      area,
+      "Долг уменьшится только после уборки. Если пропустить неделю, он перейдёт на следующую подходящую.",
+    );
+  }
+  if (history.length) append(area, "h3", "Выполненные смены");
+  for (const shift of history.reverse()) {
+    btn(
+      area,
+      niceDate(shift.id) +
+        " · " +
+        names[shift.by] +
+        " · " +
+        (shift.repayment
+          ? "возврат"
+          : shift.delta
+            ? "замена"
+            : "обычная смена"),
+      () => goWeek(shift.id),
+      "",
+      "next",
+    );
+  }
+}
+function shiftControls(root, w) {
+  const ledger = Flat.duties(flat);
+  const shared = w.entries.filter((t) => t.role === "lead");
+  const started = shared.some((t) => t.done),
+    finished = ledger.history.find((t) => t.id === w.id);
+  const panel = node(root, "section", "shiftSummary");
+  const stats = btn(panel, "", dutySheet, "shiftStats");
+  const text = append(stats, "span");
+  append(text, "strong", dutyText(ledger.net));
+  append(
+    text,
+    "small",
+    "Дежурства за всё время · Виталик " +
+      ledger.counts[0] +
+      " · Саня " +
+      ledger.counts[1],
+  );
+  icon(stats, "next");
+  if (!shared.length) return;
+  const target = w.pendingLead ?? 1 - w.lead;
+  const effect =
+    target === w.scheduled
+      ? "Вернём обычную очередь. Текущий долг сохранится."
+      : "После уборки — " +
+        dutyText(ledger.net + (target === 0 ? 1 : -1)) +
+        ".";
+  const act = (op, data, msg) => sendFlat(op, { id: w.id, ...data }, msg);
+  if (w.pending != null && w.id >= nowWeek()) {
+    hint(
+      panel,
+      names[w.pending] +
+        " предлагает замену. Дежурить будет " +
+        names[target] +
+        ". " +
+        effect,
+    );
+    const buttons = node(panel, "div", "chips");
+    if (w.pending !== me())
+      btn(
+        buttons,
+        "Принять замену",
+        () => act("reply", { accept: true }, "Замена принята"),
+        "flat",
+        "check",
+      );
+    btn(buttons, w.pending === me() ? "Отозвать запрос" : "Отклонить", () =>
+      act("reply", { accept: false }, "Запрос закрыт"),
+    );
+  } else if (finished) {
+    hint(
+      panel,
+      "Смена засчитана · " +
+        names[finished.by] +
+        (finished.repayment
+          ? " · в счёт долга"
+          : finished.delta
+            ? " · замена"
+            : ""),
+    );
+  } else if (!w.away.some(Boolean) && w.id >= nowWeek()) {
+    if (w.repayment)
+      hint(
+        panel,
+        names[w.lead] + " дежурит в счёт долга. Списание после уборки.",
+      );
+    else if (w.swapped)
+      hint(panel, "Замена принята. Долг появится после уборки.");
+    if (started)
+      hint(
+        panel,
+        "Уборка начата. Перед заменой дежурный должен снять отметки с общих дел.",
+      );
+    else
+      btn(
+        panel,
+        w.lead === me() ? "Передать дежурство" : "Взять дежурство",
+        () => {
+          show(
+            "Замена · " + niceDate(w.id) + " — " + niceDate(Flat.add(w.id, 6)),
+            names[target] + " возьмёт дежурство. " + effect,
+          );
+          hint(
+            $("content"),
+            "Нужно согласие соседа. Смена в счёт долга назначается автоматически. Ванная и личные дела не меняются.",
+          );
+          for (const task of shared) append($("content"), "p", task.title);
+          btn(
+            $("content"),
+            "Предложить замену",
+            () => act("swap", { lead: w.lead }, "Запрос отправлен"),
+            "primary",
+          );
+        },
+        "flat",
+        "transfer",
+      );
+  }
 }
 function renderWork(type) {
   const root = clear("flatWork");
@@ -193,6 +374,7 @@ function renderWork(type) {
     focusWeek = Flat.add(w.id, 7);
     renderWork(type);
   });
+  shiftControls(root, w);
   const grid = node(root, "div", "flatGrid");
   for (const owner of [me(), 1 - me()]) {
     const side = node(grid, "section", "panel");
@@ -209,6 +391,8 @@ function renderWork(type) {
         list.filter((t) => t.done).length,
         list.length,
         owner,
+        false,
+        true,
       );
     else hint(side, "На этой неделе дел нет.");
     for (const t of list) taskLine(side, t);
@@ -237,40 +421,26 @@ function renderWork(type) {
           "",
           "calendar",
         );
-      btn(actions, w.away[owner] ? "Вернуться" : "Отпуск", () => {
-        show(
-          "Отпуск на неделю",
-          w.away[owner]
-            ? "Восстановить обычный график?"
-            : "Ваши общие задачи перейдут соседу, если он дома. Свою комнату вы пропускаете.",
-        );
-        btn($("content"), "Подтвердить", () => act("away"), "primary");
-      });
-      if (w.pending == null && !w.away.some(Boolean))
-        btn(
-          actions,
-          "Предложить обмен",
-          () => act("swap", {}, "Предложение отправлено"),
-          "",
-          "transfer",
-        );
-      if (w.pending != null) {
-        if (w.pending !== owner)
-          btn(
-            actions,
-            "Принять обмен",
-            () => act("reply", { accept: true }),
-            "flat",
+      const duty = w.entries.filter((t) => t.role === "lead");
+      if (
+        w.lead !== owner ||
+        !duty.some((t) => t.done) ||
+        duty.every((t) => t.done)
+      )
+        btn(actions, w.away[owner] ? "Вернуться" : "Отпуск", () => {
+          show(
+            "Отпуск на неделю",
+            w.away[owner]
+              ? "Восстановить обычный график?"
+              : "Общие задачи перейдут соседу без нового долга. Для замены в долг воспользуйся передачей дежурства.",
           );
-        btn(actions, w.pending === owner ? "Отозвать обмен" : "Отклонить", () =>
-          act("reply", { accept: false }),
-        );
-      }
+          btn($("content"), "Подтвердить", () => act("away"), "primary");
+        });
     }
   }
   hint(
     root,
-    "Обмен меняет дежурного по кухне и коридору только на эту неделю. Ванная чередуется отдельно раз в две недели. Каждый отмечает свою уборку.",
+    "При замене передаются только дела с пометкой «Дежурство». Ванная чередуется отдельно раз в две недели. Каждый отмечает свои дела.",
   );
 }
 function awards() {
@@ -791,7 +961,7 @@ function editSchedule() {
     rev = flat.rev;
   show(
     "Список уборки",
-    "Изменения для обоих с текущей недели. Уже выполненные дела и очки сохранятся.",
+    "Изменения для обоих с текущей недели. Выполненные дела и очки сохранятся. Если смена закрыта, новые дела дежурного появятся на следующей неделе.",
   );
   const form = node($("content"), "form", "scheduleEdit");
   const rows = append(form, "div");

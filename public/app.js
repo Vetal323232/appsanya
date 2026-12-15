@@ -72,8 +72,105 @@ let items = [],
 function ref({ id, rev }) {
   return { id, rev };
 }
-const netBalance = () =>
-  rows.reduce((sum, e) => sum + (e.payer === 0 ? 1 : -1) * e.share, 0);
+const impact = (e) => (e.payer === 0 ? 1 : -1) * e.share;
+const netBalance = () => rows.reduce((sum, e) => sum + impact(e), 0);
+const balanceText = (net) =>
+  !net
+    ? "Вы в расчёте"
+    : net > 0
+      ? "Саня должен Виталику"
+      : "Виталик должен Сане";
+const balanceLine = (net) =>
+  balanceText(net) + (net ? " " + money(Math.abs(net)) : "");
+
+function explainBalance() {
+  const net = netBalance();
+  show("Расчёт баланса", balanceLine(net));
+  const area = $("content");
+  if (!rows.length) {
+    hint(
+      area,
+      "Операций пока нет. Если Виталик оплатит 10 CHF за двоих, Саня будет должен ему 5 CHF.",
+    );
+    btn(
+      area,
+      "Добавить расход",
+      () => {
+        modal.close();
+        openExpense();
+      },
+      "primary",
+      "plus",
+    );
+    return;
+  }
+  hint(
+    area,
+    "За всё время учитываем долю соседа в покупках и возвраты денег. Расходы на гостей считаются отдельно.",
+  );
+  const totals = node(area, "div", "balanceTotals");
+  for (const kind of ["expense", "payment"]) {
+    for (const n of [0, 1]) {
+      const total = rows.reduce(
+        (sum, e) => sum + (e.kind === kind && e.payer === n ? e.share : 0),
+        0,
+      );
+      if (!total) continue;
+      const r = node(totals, "div", "top");
+      append(
+        r,
+        "span",
+        names[n] +
+          (kind === "expense"
+            ? " оплатил за " + (n ? "Виталика" : "Саню")
+            : " вернул " + to[1 - n]),
+      );
+      append(r, "strong", money(total));
+    }
+  }
+  if (!totals.childElementCount)
+    hint(area, "Во всех покупках доля соседа равна нулю.");
+  const recent = rows
+    .filter((e) => e.share > 0)
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .slice(0, 4);
+  if (recent.length) append(area, "h3", "Последние операции");
+  for (const e of recent) {
+    const b = btn(area, "", () => details(e), "balanceEntry");
+    const text = append(b, "span");
+    append(text, "strong", e.title);
+    append(
+      text,
+      "small",
+      when(e.date) +
+        " · " +
+        names[e.payer] +
+        (e.kind === "payment" ? " вернул" : " оплатил за соседа"),
+    );
+    append(b, "b", money(e.share));
+    icon(b, "next", 16);
+  }
+  btn(
+    area,
+    "Вся история",
+    () => {
+      modal.close();
+      resetHistory();
+      route("money");
+      $("finance").scrollIntoView({ block: "start" });
+    },
+    "flat",
+    "wallet",
+  );
+}
+$("explain").onclick = explainBalance;
+function resetHistory() {
+  filter = 0;
+  $("query").value = $("period").value = "";
+  $("filter").querySelector("span").textContent =
+    $("menu").firstElementChild.textContent;
+  renderHistory();
+}
 
 function show(title, description) {
   $("modalTitle").textContent = title;
@@ -145,7 +242,12 @@ async function refresh(command) {
     if (current === revision) {
       const msg =
         error instanceof TypeError || error.name === "TimeoutError"
-          ? "Нет связи с компьютером. Проверьте Wi-Fi и повторите после сверки данных."
+          ? (window.cloudMode
+              ? "Нет связи. Проверьте интернет."
+              : "Нет связи с компьютером. Проверьте Wi-Fi.") +
+            (command
+              ? " Перед повтором проверьте, сохранилась ли запись."
+              : " Обновим данные автоматически.")
           : error.message;
       warn(msg);
       if (command) {
@@ -227,16 +329,12 @@ function render() {
         { duration: 420, easing: "cubic-bezier(.16,1,.3,1)" },
       );
   }
-  $("state").textContent =
-    net === 0
-      ? "Вы в расчёте"
-      : net > 0
-        ? "Саня должен Виталику"
-        : "Виталик должен Сане";
+  $("state").textContent = balanceText(net);
   $("state").parentElement.classList.toggle("debt", !!net);
   $("settle").lastChild.textContent = net ? "Погасить" : "Возврат";
   renderHome();
   renderHistory();
+  if ($("expense").open) update();
 }
 function selectedRows() {
   const search = $("query").value.toLowerCase().trim();
@@ -266,6 +364,7 @@ function renderHistory() {
     .reverse())
     $("period").add(new Option(monthName(m), m));
   $("period").value = month;
+  if ($("period").selectedIndex < 0) $("period").value = "";
   const list = $("list");
   list.replaceChildren();
   const selected = selectedRows();
@@ -276,6 +375,8 @@ function renderHistory() {
     list.querySelector("p").textContent = rows.length
       ? "Попробуйте другой запрос или фильтр."
       : "Добавьте первую операцию, и она появится здесь.";
+    if (rows.length)
+      btn(list.firstChild, "Сбросить фильтры", resetHistory, "flat");
   }
   for (const e of selected) {
     const row = append(list, "button");
@@ -456,7 +557,38 @@ function values() {
         : parse($("share").value);
   return { amount, share, split };
 }
+// A number in a product name can also be a size or quantity. Ask before using it.
+function priceHint() {
+  if (payment || $("amount").value.trim() || links.length || editing)
+    return null;
+  const match = $("title")
+    .value.trim()
+    .match(/^(.+?)\s+(\d{1,6}(?:[.,]\d{1,2})?)\s*(?:CHF|Fr\.?)?$/i);
+  return match && parse(match[2]) > 0
+    ? { title: match[1], amount: parse(match[2]) }
+    : null;
+}
+$("takePrice").onclick = () => {
+  const suggestion = priceHint();
+  if (!suggestion) return;
+  $("title").value = suggestion.title;
+  $("amount").value = format(suggestion.amount);
+  update();
+  $("save").focus({ preventScroll: true });
+  $("save").scrollIntoView({ block: "nearest" });
+};
+$("title").onkeydown = (e) => {
+  if (e.key !== "Enter" || e.isComposing) return;
+  e.preventDefault();
+  if (priceHint()) $("takePrice").focus();
+  else $("amount").focus();
+};
 function update() {
+  const suggestion = priceHint();
+  $("takePrice").hidden = !suggestion;
+  if (suggestion)
+    $("takePrice").textContent =
+      "Использовать " + money(suggestion.amount) + " как сумму";
   for (const [id, index] of [
     ["kinds", Number(payment)],
     ["payers", payer],
@@ -479,11 +611,16 @@ function update() {
   $("save").textContent = editing
     ? "Сохранить изменения"
     : payment
-      ? "＋ Добавить возврат"
-      : "＋ Добавить расход";
+      ? "Записать возврат"
+      : "Добавить расход";
   for (const id of ["amount", "share", "title"]) $(id).setCustomValidity("");
   const { amount, share } = values();
-  $("preview").hidden = !(amount > 0 && share >= 0 && share <= amount);
+  const valid = amount > 0 && share >= 0 && share <= amount;
+  $("preview").hidden = $("projected").hidden = !valid;
+  const original = editing && rows.find((e) => e.id === editing);
+  const after =
+    netBalance() - (original ? impact(original) : 0) + impact({ payer, share });
+  $("projected").textContent = valid ? "Итог · " + balanceLine(after) : "";
   $("preview").textContent = payment
     ? names[payer] + " → " + to[1 - payer] + " · " + money(amount)
     : names[payer] +
@@ -500,9 +637,9 @@ function openExpense(e, sources = []) {
   $("kinds").hidden = !!links.length || !!e?.contents?.length;
   $("source").hidden = !links.length;
   $("source").textContent = links.map((i) => i.title).join(", ");
+  reset(e);
   $("expense").showModal();
   $("expense").scrollTop = 0;
-  reset(e);
 }
 function reset(e) {
   editing = e?.id;
@@ -594,10 +731,7 @@ $("entry").onsubmit = async (event) => {
           : "Расход добавлен",
     );
     if (currentPage === "money") {
-      filter = 0;
-      $("query").value = $("period").value = "";
-      $("filter").querySelector("span").textContent = "Все";
-      renderHistory();
+      resetHistory();
     }
     if (!hero.closest("[hidden]"))
       window.scrollTo({

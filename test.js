@@ -58,9 +58,26 @@ async function run() {
     }
     await page.click('#pages button[data-page="money"]');
     await page.click("#newEntry");
-    await add("Пакеты", "10,01");
+    await page.fill("#title", "Пакеты 10,01 CHF");
+    await page.click("#takePrice");
+    assert.equal(await page.inputValue("#title"), "Пакеты");
+    assert.equal(await page.inputValue("#amount"), "10.01");
+    assert.match(
+      await page.textContent("#projected"),
+      /Саня должен Виталику 5\.00 CHF/,
+    );
+    await page.click("#save");
     await balance(page, "5.00");
     await balance(mobile, "5.00");
+    await mobile.click("#newEntry");
+    await mobile.fill("#title", "Бумага 12 шт.");
+    assert(await mobile.isHidden("#takePrice"));
+    await mobile.fill("#amount", "24,90");
+    await mobile.fill("#title", "Бумага 12");
+    assert(await mobile.isHidden("#takePrice"));
+    await waitUI(mobile);
+    await mobile.screenshot({ path: "expense-small.png" });
+    await mobile.click("#cancel");
     await mobile.locator(".duo").click({ force: true });
     assert((await mobile.locator(".confetti").count()) > 0);
     await mobile.emulateMedia({ reducedMotion: "reduce" });
@@ -78,8 +95,13 @@ async function run() {
     await add("Книга", "12");
     await balance(page, "7.00");
     assert.equal(await page.textContent("#state"), "Виталик должен Сане");
+    await page.click("#explain");
+    assert.match(await page.textContent(".balanceTotals"), /5\.00 CHF/);
+    assert.match(await page.textContent(".balanceTotals"), /12\.00 CHF/);
+    await page.click("#close");
     await page.click("#settle");
     await page.click("#payers button:first-child");
+    assert.match(await page.textContent("#projected"), /Вы в расчёте/);
     await add(null, "7");
     await balance(page, "0.00");
     await page.click("#newEntry");
@@ -90,6 +112,10 @@ async function run() {
     await page.click(".row");
     await page.click("#content button:has-text('Изменить')");
     await page.fill("#share", "3");
+    assert.match(
+      await page.textContent("#projected"),
+      /Саня должен Виталику 3\.00 CHF/,
+    );
     await page.click("#save");
     await balance(page, "3.00");
     await page.click(".row");
@@ -197,8 +223,35 @@ async function run() {
     await submit({ title: "Кефир", quantity: "2 шт." });
     await snap("shopping");
     await go("home");
+    await wait(".nowList .item");
+    await page.click(".homeSetup");
+    await page.click(".homeSettings button:has-text('Только главное')");
+    await page.click(".homeSettings .primary");
+    await page.reload();
+    await wait(".nowList .item");
+    assert(await page.isHidden(".apartment"));
+    assert(await page.isVisible(".flatSide"));
+    assert(await page.isHidden("#board"));
+    await page.click("#profile");
+    await page.click("#content button:has-text('Виталик')");
+    assert(await page.isVisible(".apartment"));
+    await page.click("#profile");
+    await page.click("#content button:has-text('Саня')");
+    assert(await page.isHidden(".apartment"));
+    await page.click(".homeSetup");
+    await page.click(".homeSettings button:has-text('Показать всё')");
+    await page.click(".homeSettings .primary");
+    await wait("#board .note");
     await snap("active");
     await page.setViewportSize({ width: 360, height: 750 });
+    await page.click("#explain");
+    await waitUI(page);
+    await page.screenshot({ path: "explain-small.png" });
+    await page.click("#content button:has-text('Вся история')");
+    await page.fill("#query", "нет такой операции");
+    await page.click(".empty button");
+    assert.equal(await page.inputValue("#query"), "");
+    await wait("#list .row");
     for (const tab of ["home", "event", "chore", "buy", "money"]) {
       await go(tab);
       assert(

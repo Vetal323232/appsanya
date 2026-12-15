@@ -54,3 +54,114 @@
     animation: in 0.32s ease-out;
   }
 }
+.ratings:not(:empty) {
+  background: #1c1c1f;
+  padding: 16px 20px;
+  margin-top: var(--gap);
+  border-radius: 16px;
+  --tone: #ff792e;
+}
+.ratings h2 {
+  font-size: 15px;
+}
+.ratingSetup {
+  padding: 9px 0 9px 8px;
+  background: transparent;
+  color: #ff9b58;
+  border: 0;
+  font-size: 14px;
+  gap: 2px;
+}
+.ratingPair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 10px;
+}
+.rating {
+  color: var(--white);
+  text-decoration: none;
+  display: block;
+  padding: 6px 20px 6px 0;
+  font-size: 16px;
+}
+.rating + .rating {
+  border-left: 1px solid var(--line);
+  padding: 6px 0 6px 20px;
+}
+.rating strong {
+  font: 650 16px var(--display);
+}
+.rating:hover strong {
+  text-decoration: underline;
+}
+.rating .score {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.rating b {
+  border: 3px solid var(--tone);
+  background: var(--bg);
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font: 700 14px var(--display);
+  width: 36px;
+  height: 36px;
+  flex: none;
+}
+.rating progress {
+  display: block;
+  width: 100%;
+  appearance: none;
+  accent-color: var(--tone);
+  height: 6px;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 0;
+}
+.rating progress::-webkit-progress-value {
+  background-color: var(--tone);
+}
+.rating small {
+  font-size: 13px;
+  margin: 6px 0 0;
+}
+.rating .score b[aria-label="Уровень неизвестен"] {
+  border-color: #707078;
+}
+.rating .score b[aria-label="Уровень неизвестен"] + span {
+  font-size: 13px;
+  color: #ffab78;
+}
+@media (max-width: 540px) {
+  .ratings:not(:empty) {
+    padding: 10px 14px;
+  }
+  .ratingPair {
+    margin-top: 4px;
+  }
+  .rating {
+    padding-right: 10px;
+  }
+  .rating + .rating {
+    padding-left: 12px;
+  }
+  .rating strong {
+    font-size: 14px;
+  }
+  .ratingSetup,
+  .rating small {
+    font-size: 12px;
+  }
+  .rating .score {
+    gap: 6px;
+  }
+  .rating b {
+    width: 32px;
+    height: 32px;
+  }
+}

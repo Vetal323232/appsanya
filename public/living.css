@@ -6,6 +6,25 @@
 }
 .quickFlat {
   grid-template-columns: repeat(4, minmax(0, 1fr));
+  background: var(--panel);
+  border-radius: 16px;
+  gap: 0;
+  padding: 5px;
+}
+.nowList {
+  margin-top: var(--gap);
+}
+.nowList .top + .item {
+  margin-top: 8px;
+}
+.nowList > .flat {
+  margin-top: 10px;
+}
+.quickFlat button span {
+  flex: 1;
+}
+.quickFlat button:focus-visible {
+  outline-offset: 0;
 }
 .quickFlat button {
   justify-content: flex-start;
@@ -111,6 +130,58 @@
 }
 .flatSide .chips {
   margin-top: 20px;
+}
+.shiftSummary {
+  border-block: 1px solid var(--line);
+  padding: 14px 0;
+  margin-top: 12px;
+}
+.shiftSummary .hint {
+  margin: 10px 0;
+}
+.shiftSummary > .flat,
+.shiftSummary > .chips {
+  margin-top: 12px;
+}
+.shiftStats,
+.dutyLink {
+  color: var(--lime);
+  width: 100%;
+  background: transparent;
+  border: none;
+  text-align: left;
+  padding: 8px 0;
+  justify-content: space-between;
+  font-size: 15px;
+}
+.dutyLink {
+  margin-top: 10px;
+  justify-content: flex-start;
+}
+.shiftStats small,
+.taskLine small {
+  font-size: 13px;
+  display: block;
+  color: var(--muted);
+  margin: 5px 0 0;
+}
+.dutyStat {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.dutyStat b {
+  color: var(--lime);
+}
+.shiftStats:hover,
+.dutyLink:hover {
+  text-decoration: underline;
+}
+#flatWork .taskLine:disabled {
+  opacity: 1;
+  color: var(--muted);
+}
+#content .dutyStat + .hint {
+  margin-top: 14px;
 }
 #flatWork > .monthNav {
   margin-top: 16px;
@@ -243,9 +314,6 @@
   .apartment small {
     padding-inline: 8px;
   }
-  .quickFlat {
-    gap: 8px;
-  }
   .quickFlat button {
     padding: 12px;
     font-size: 13px;
@@ -268,11 +336,16 @@
     border-width: 1px;
     min-height: 32px;
   }
-  .quickFlat i {
-    display: none;
+  .quickFlat button {
+    padding: 10px 8px;
+    gap: 7px;
   }
   .quickFlat b {
-    white-space: normal;
+    font-size: 13px;
+  }
+  .quickFlat i svg {
+    width: 17px;
+    height: 17px;
   }
   .flatSide .chips button {
     padding: 9px;
@@ -283,6 +356,15 @@
   }
   .tenant.t1 {
     top: 42%;
+  }
+}
+@media (max-width: 390px) {
+  .quickFlat i {
+    display: none;
+  }
+  .quickFlat b {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 }
 .dust {

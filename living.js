@@ -7,12 +7,12 @@ function validDate(d) {
     /^20\d\d-\d\d-\d\d$/.test(d) && isFinite(Date.parse(d)) && F.add(d, 0) === d
   );
 }
-function change(f, { op, data: d, rev }, actor) {
+function change(f, { op, data: d, rev }, actor, today = F.local()) {
   check(rev === f.rev, 409);
   check([0, 1].includes(actor));
   const text = (s) => typeof s === "string" && s.trim() && s.length <= 150;
   if (op === "template") {
-    const id = F.monday(F.local());
+    const id = F.monday(today);
     check(d.id === id && Array.isArray(d.tasks) && d.tasks.length <= 32);
     const before = F.template(f, id),
       seen = new Set();
@@ -125,11 +125,28 @@ function change(f, { op, data: d, rev }, actor) {
     } else check(false);
   } else {
     check(validDate(d.id) && d.id === F.monday(d.id) && d.id >= F.start);
-    const wk = F.week(f, d.id);
+    const wk = F.week(f, d.id, today);
     const w = (f.weeks[d.id] ??= { done: {}, away: [false, false], days: {} });
+    const shared = wk.entries.filter((t) => t.role === "lead");
+    const started = shared.some((t) => t.done);
+    const clearRequest = () => {
+      delete w.pending;
+      delete w.pendingLead;
+    };
     if (op === "tick") {
       const task = wk.entries.find((t) => t.i === d.i);
-      check(task && task.owner === actor && d.id <= F.local());
+      check(task && task.owner === actor && d.id <= today);
+      if (task.role === "lead") {
+        clearRequest();
+        if (!task.done) {
+          w.duty ??= {
+            by: actor,
+            credit: actor !== wk.scheduled && !w.away.some(Boolean),
+          };
+          w.duty.closed = shared.every((t) => t.done || t.i === d.i);
+        } else if (!shared.some((t) => t.done && t.i !== d.i)) delete w.duty;
+        else if (w.duty) w.duty.closed = false;
+      }
       if (task.done) {
         delete w.done[d.i];
         if (w.saved) delete w.saved[d.i];
@@ -142,18 +159,38 @@ function change(f, { op, data: d, rev }, actor) {
       check(Number.isInteger(d.day) && d.day >= 0 && d.day <= 6);
       w.days[actor] = d.day;
     } else if (op === "away") {
+      check(
+        d.id >= F.monday(today) &&
+          (!started || w.duty?.closed || actor !== wk.lead),
+      );
       w.away[actor] = !w.away[actor];
-      delete w.pending;
+      clearRequest();
     } else if (op === "swap") {
-      check(w.pending == null && !w.away.some(Boolean));
+      check(
+        d.id >= F.monday(today) &&
+          shared.length &&
+          !started &&
+          w.pending == null &&
+          !w.away.some(Boolean),
+      );
+      check(d.lead == null || d.lead === wk.lead, 409);
       w.pending = actor;
+      w.pendingLead = 1 - wk.lead;
     } else if (op === "reply") {
       check(w.pending != null);
       if (d.accept) {
         check(w.pending !== actor);
-        w.swapped = !w.swapped;
+        check(
+          !started &&
+            shared.length &&
+            !w.away.some(Boolean) &&
+            d.id >= F.monday(today),
+        );
+        const target = w.pendingLead ?? 1 - wk.lead;
+        w.swapped = target !== wk.scheduled;
+        w.deferred = !w.swapped;
       }
-      delete w.pending;
+      clearRequest();
     } else check(false);
   }
   f.rev++;

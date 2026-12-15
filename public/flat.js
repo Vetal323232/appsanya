@@ -42,20 +42,80 @@ const Flat = (() => {
           i === 2 ? [] : [{ title, i, role: roles[i] }],
         );
   }
-  function week(f, date) {
+  const regular = (id) => Math.abs(number(id) % 2);
+  function weekTasks(f, id) {
+    const w = f.weeks[id] || {};
+    const active = template(f, id).map((t) => w.saved?.[t.i] || t);
+    for (const key of Object.keys(w.done || {})) {
+      const i = Number(key);
+      if (!active.some((t) => t.i === i))
+        active.push(w.saved?.[i] || { i, title: tasks[i], role: roles[i] });
+    }
+    // Editing the template must not reopen an already completed shift.
+    return active.filter(
+      (t) => t.role !== "lead" || !w.duty?.closed || w.done[t.i] != null,
+    );
+  }
+  function duties(f, asOf = local()) {
+    const counts = [0, 0],
+      history = [];
+    let net = 0;
+    const current = monday(asOf);
+    for (const id of Object.keys(f.weeks).sort()) {
+      const w = f.weeks[id];
+      if (id > current || !Object.keys(w.done || {}).length) continue;
+      const shared = weekTasks(f, id).filter((t) => t.role === "lead");
+      if (!shared.length) continue;
+      const by = w.done[shared[0].i];
+      if (by == null || !shared.every((t) => w.done[t.i] === by)) continue;
+      counts[by]++;
+      const credit = by !== regular(id) && (w.duty?.credit ?? !!w.swapped);
+      const delta = credit ? (by === 0 ? 1 : -1) : 0;
+      history.push({ id, by, delta, repayment: delta * net < 0 });
+      net += delta;
+    }
+    // Only reserve as many future shifts as are owed. Reservations never
+    // reduce the actual debt. Missed weeks roll forward automatically.
+    const planned = new Set();
+    if (net) {
+      const creditor = net > 0 ? 0 : 1;
+      let left = Math.abs(net);
+      const lastTemplate =
+        Object.keys(f.templates || {})
+          .sort()
+          .pop() || current;
+      for (let d = current; left; d = add(d, 7)) {
+        if (d >= lastTemplate && !template(f, d).some((t) => t.role === "lead"))
+          break;
+        const w = f.weeks[d] || {};
+        if (
+          regular(d) !== creditor ||
+          w.duty?.closed ||
+          w.deferred ||
+          (w.away?.some(Boolean) && !w.duty?.credit)
+        )
+          continue;
+        if (w.duty && !w.duty.credit) continue;
+        if (!weekTasks(f, d).some((t) => t.role === "lead")) continue;
+        if (history.some((i) => i.id === d)) continue;
+        planned.add(d);
+        left--;
+      }
+    }
+    return { counts, history, net, planned };
+  }
+  function week(f, date, asOf = local()) {
     const id = monday(date),
       n = number(id),
       w = f.weeks[id] || {},
       away = w.away || [false, false];
     const owner = (who) => (away[who] ? (away[1 - who] ? null : 1 - who) : who);
-    const lead = owner((((n % 2) + 2) % 2) ^ Number(!!w.swapped));
+    const scheduled = regular(id);
+    const repayment = id >= monday(asOf) && duties(f, asOf).planned.has(id);
+    const lead =
+      w.duty?.by ?? owner(scheduled ^ Number(!!w.swapped || repayment));
     const bath = n % 2 === 0 ? owner(Math.abs(n / 2) % 2) : null;
-    const active = template(f, id);
-    const saved = Object.keys(w.done || {})
-      .map(Number)
-      .filter((i) => !active.some((t) => t.i === i))
-      .map((i) => w.saved?.[i] || { i, title: tasks[i], role: roles[i] });
-    const entries = [...active, ...saved].flatMap((task) => {
+    const entries = weekTasks(f, id).flatMap((task) => {
       const { i } = task;
       const { title, role } = w.saved?.[i] || task;
       const assigned =
@@ -85,6 +145,9 @@ const Flat = (() => {
       id,
       away,
       lead,
+      scheduled,
+      repayment,
+      pendingLead: w.pendingLead,
       bath,
       entries,
       pending: w.pending,
@@ -189,6 +252,7 @@ const Flat = (() => {
     local,
     tasks,
     template,
+    duties,
     settle,
     seed,
     week,

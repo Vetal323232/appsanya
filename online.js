@@ -1,4 +1,205 @@
 window.cloudMode = true;
+const ratings = node($("hub"), "section", "ratings");
+ratings.id = "ratings";
+$("tiles").before(ratings);
+let faceitState,
+  ratingsRequest = false,
+  checkedAt = 0,
+  ratingsVersion = 0;
+async function refreshRatings() {
+  if (
+    !window.signedIn ||
+    currentPage !== "home" ||
+    ratings.hidden ||
+    document.hidden ||
+    ratingsRequest ||
+    Date.now() - checkedAt < 60000
+  )
+    return;
+  ratingsRequest = true;
+  const version = ratingsVersion;
+  try {
+    const result = await api("faceit");
+    if (version === ratingsVersion) faceitState = result;
+  } catch {
+    if (version === ratingsVersion)
+      faceitState = { ...faceitState, status: "offline" };
+  } finally {
+    checkedAt = Date.now();
+    ratingsRequest = false;
+  }
+  drawRatings();
+}
+document.addEventListener("visibilitychange", refreshRatings);
+setInterval(refreshRatings, 60000);
+function drawRatings() {
+  ratings.replaceChildren();
+  const { players, status, updated } = faceitState;
+  if (status === "disabled" || !players) return;
+  const top = node(ratings, "div", "top");
+  append(top, "h2", "FACEIT · CS2");
+  const clock = updated
+    ? new Date(updated).toLocaleTimeString("ru-RU", {
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : "";
+  btn(
+    top,
+    status === "ok"
+      ? "Обновлено в " + clock
+      : status === "setup" && me() === 0
+        ? "Подключить"
+        : "Подробнее",
+    faceitSettings,
+    "ratingSetup",
+    "next",
+  );
+  const grid = node(ratings, "div", "ratingPair");
+  for (const [idx, player] of players.entries()) {
+    const link = node(grid, "a", "rating");
+    link.href =
+      "https://www.faceit.com/ru/players/" +
+      encodeURIComponent(player.nickname);
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    append(link, "strong", player.nickname);
+    append(link, "small", names[idx]);
+    const score = node(link, "div", "score");
+    const lvl = player.level;
+    const level = append(score, "b", lvl || "–");
+    level.setAttribute(
+      "aria-label",
+      lvl ? "Уровень " + lvl : "Уровень неизвестен",
+    );
+    const caption = player.elo
+      ? player.elo + " Elo"
+      : player.status === "missing"
+        ? "Нет профиля"
+        : player.status === "unrated"
+          ? "Нет рейтинга"
+          : status === "setup"
+            ? "Открыть профиль"
+            : "Нет данных";
+    append(score, "span", caption);
+    if (lvl) {
+      const limits = [
+        0, 100, 501, 751, 901, 1051, 1201, 1351, 1531, 1751, 2001,
+      ];
+      const next = limits[lvl + 1];
+      const bar = append(link, "progress");
+      bar.max = next ? next - limits[lvl] : 1;
+      bar.value = next ? Math.max(0, player.elo - limits[lvl]) : 1;
+      bar.setAttribute("aria-label", "Прогресс уровня " + lvl);
+      append(
+        link,
+        "small",
+        next
+          ? "До уровня " +
+              (lvl + 1) +
+              " · " +
+              Math.max(0, next - player.elo) +
+              " Elo"
+          : "Максимальный уровень",
+      );
+    }
+  }
+  if (status !== "setup" && status !== "ok")
+    hint(
+      ratings,
+      "Обновить Elo не удалось." +
+        (updated
+          ? " Данные за " + new Date(updated).toLocaleString("ru-RU") + "."
+          : ""),
+    );
+}
+function faceitSettings() {
+  const connected = !!faceitState?.updated;
+  show(
+    "FACEIT · CS2",
+    connected
+      ? "Во время просмотра главной рейтинг обновляется примерно раз в пять минут."
+      : "Один серверный ключ FACEIT подключит рейтинг обоих игроков.",
+  );
+  const box = $("content");
+  if (me() !== 0) {
+    if (!connected) hint(box, "Подключить рейтинг можно в профиле Виталика.");
+    return;
+  }
+  const help = append(box, "p");
+  const portal = append(help, "a", "Открыть FACEIT Developers");
+  portal.href = "https://developers.faceit.com/";
+  portal.rel = "noopener noreferrer";
+  portal.target = "_blank";
+  hint(
+    box,
+    "В App Studio создай приложение. Открой API Keys и создай ключ Server side для Data API. Ключ сохранится в зашифрованном виде на сервере.",
+  );
+  const form = node(box, "form", "editor");
+  const input = field(
+    form,
+    "apiKey",
+    connected ? "Новый ключ" : "Серверный ключ",
+    { type: "password", required: true, max: 256 },
+  );
+  input.autocomplete = "off";
+  input.spellcheck = false;
+  modal.addEventListener(
+    "close",
+    () => {
+      input.value = "";
+    },
+    { once: true },
+  );
+  const save = node(
+    form,
+    "button",
+    "primary",
+    connected ? "Заменить ключ" : "Подключить Elo",
+  );
+  async function changeKey(payload) {
+    save.disabled = true;
+    try {
+      const result = await api("faceit", "POST", payload);
+      if (!["ok", "setup"].includes(result.status)) {
+        toast(
+          {
+            invalid: "Проверь серверный ключ FACEIT",
+            missing: "Оба профиля не найдены",
+            retry: "Повтори через несколько секунд",
+          }[result.status] || "FACEIT сейчас недоступен",
+          true,
+        );
+        return;
+      }
+      input.value = "";
+      ratingsVersion++;
+      faceitState = result;
+      checkedAt = Date.now();
+      drawRatings();
+      if (form.isConnected) modal.close();
+      toast(payload.remove ? "Ключ удалён" : "FACEIT подключён");
+    } catch {
+      toast("Нет связи. Повтори позже.", true);
+    } finally {
+      save.disabled = false;
+    }
+  }
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    changeKey({ key: input.value.trim() });
+  };
+  if (connected)
+    btn(
+      box,
+      "Отключить FACEIT",
+      () => {
+        if (confirm("Удалить ключ и сохранённый рейтинг для обоих профилей?"))
+          changeKey({ remove: true });
+      },
+      "danger",
+    );
+}
 const invite = location.hash.slice(1) || localStorage.keyToken;
 history.replaceState(null, "", location.pathname + location.search);
 key = null;
@@ -178,6 +379,9 @@ async function online() {
   profile();
   $("profile").onclick = () => {
     show(names[account], "Вход сохраняется на этом устройстве.");
+    btn($("content"), "Настроить главную", homeSettings, "flat", "filter");
+    btn($("content"), "Напоминания", notifications, "", "clock");
+    btn($("content"), "FACEIT · CS2", faceitSettings);
     install($("content"));
     btn($("content"), "Изменить PIN", () => {
       show(

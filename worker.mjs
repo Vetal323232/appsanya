@@ -3,6 +3,7 @@ import { DurableObject } from "cloudflare:workers";
 import model from "./household.js";
 import valid from "./valid.js";
 import { push } from "./push.mjs";
+import { faceit } from "./faceit.mjs";
 
 function sqlite(storage) {
   const exec = (query, ...args) => storage.sql.exec(query, ...args);
@@ -39,6 +40,7 @@ export class House extends DurableObject {
     setup(this.db);
     this.home = model.household(this.db, valid);
     this.push = push(this.db, this.home);
+    this.ratings = faceit(ctx.storage, env);
   }
   async notify(time) {
     await this.push.notify(new Date(time));
@@ -47,6 +49,8 @@ export class House extends DurableObject {
     try {
       const auth = await authenticate(request, this.env, this.db);
       if (auth instanceof Response) return auth;
+      if (new URL(request.url).pathname === "/faceit")
+        return reply(await this.ratings(request, auth.owner));
       if (new URL(request.url).pathname === "/push")
         return await this.push.handle(request, auth);
       if (request.method === "POST") {
@@ -75,7 +79,8 @@ export default {
   },
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
-    if (!["/state", "/auth", "/push"].includes(path)) return reply(null, 404);
+    if (!["/state", "/auth", "/push", "/faceit"].includes(path))
+      return reply(null, 404);
     const obj = env.HOUSE.get(env.HOUSE.idFromName("flat"));
     return obj.fetch(request);
   },

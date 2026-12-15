@@ -5,7 +5,7 @@ import { notification } from "./push.mjs";
 const f = F.seed(),
   id = F.start;
 const changeAs = (actor, op, data = { id }) =>
-  change(f, { op, data, rev: f.rev }, actor);
+  change(f, { op, data, rev: f.rev }, actor, id);
 assert.equal(F.week(f, id).lead, 0);
 assert.equal(F.week(f, id).bath, 0);
 assert.equal(F.week(f, "2026-12-21").lead, 1);
@@ -125,3 +125,78 @@ assert.deepEqual(
   ],
 );
 console.log("Schedule versions and guest payments OK");
+const shifts = F.seed();
+const second = F.add(id, 7),
+  third = F.add(id, 14),
+  fourth = F.add(id, 21);
+const shift = (date, actor, op, extra = {}) =>
+  change(
+    shifts,
+    { op, data: { id: date, ...extra }, rev: shifts.rev },
+    actor,
+    date,
+  );
+shift(id, 1, "swap");
+assert.equal(F.duties(shifts, id).net, 0);
+assert.throws(() => shift(id, 1, "reply", { accept: true }));
+shift(id, 0, "reply", { accept: true });
+shift(id, 1, "tick", { i: 0 });
+assert.throws(() => shift(id, 0, "swap"));
+assert.equal(F.duties(shifts, id).net, 0);
+shift(id, 1, "tick", { i: 1 });
+assert.deepEqual(F.duties(shifts, id).counts, [0, 1]);
+assert.equal(F.duties(shifts, id).net, -1);
+assert.equal(F.week(shifts, second, id).lead, 0);
+assert.equal(F.week(shifts, third, id).lead, 0);
+assert.equal(F.week(shifts, fourth, id).lead, 1);
+assert.equal(F.week(shifts, fourth, third).lead, 0);
+shift(id, 1, "tick", { i: 1 });
+assert.equal(F.duties(shifts, id).net, 0);
+shift(id, 1, "tick", { i: 1 });
+shift(second, 0, "away");
+assert.equal(F.week(shifts, fourth, second).lead, 0);
+shift(second, 0, "away");
+shift(second, 0, "tick", { i: 3 });
+assert.equal(F.duties(shifts, second).net, -1);
+shift(second, 0, "tick", { i: 0 });
+shift(second, 0, "tick", { i: 1 });
+assert.equal(F.duties(shifts, second).net, 0);
+assert.deepEqual(F.duties(shifts, second).counts, [1, 1]);
+shift(second, 0, "tick", { i: 0 });
+assert.equal(F.duties(shifts, second).net, -1);
+shift(second, 0, "tick", { i: 0 });
+shift(third, 0, "away");
+shift(third, 1, "tick", { i: 0 });
+shift(third, 1, "tick", { i: 1 });
+assert.equal(F.duties(shifts, third).net, 0);
+console.log("Duty transfers, undo, leave and automatic repayment OK");
+const two = F.seed();
+for (const date of [id, third]) {
+  for (const [actor, op, data] of [
+    [0, "swap", {}],
+    [1, "reply", { accept: true }],
+    [1, "tick", { i: 0 }],
+    [1, "tick", { i: 1 }],
+  ]) {
+    change(two, { rev: two.rev, op, data: { id: date, ...data } }, actor, date);
+  }
+}
+assert.equal(F.duties(two, third).net, -2);
+assert.deepEqual(
+  [...F.duties(two, third).planned],
+  [fourth, F.add(fourth, 14)],
+);
+change(two, { rev: two.rev, op: "swap", data: { id: fourth } }, 0, third);
+change(
+  two,
+  { rev: two.rev, op: "reply", data: { id: fourth, accept: true } },
+  1,
+  third,
+);
+assert.equal(F.week(two, fourth, third).lead, 1);
+assert.equal(F.duties(two, third).net, -2);
+assert.deepEqual(
+  [...F.duties(two, third).planned],
+  [F.add(fourth, 14), F.add(fourth, 28)],
+);
+console.log("Multiple debts and deferred repayment OK");

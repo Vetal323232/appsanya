@@ -91,6 +91,148 @@ nav {
   width: 50%;
   padding: 24px 0;
 }
+#explain {
+  background: var(--lime);
+  color: var(--bg);
+  padding: 8px 0;
+  margin: -8px 0;
+  gap: 3px;
+  border: none;
+  white-space: nowrap;
+  font-size: 14px;
+  min-height: 44px;
+}
+#explain:hover {
+  background: var(--lime);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+#content .balanceEntry {
+  display: flex;
+  margin: 0;
+  padding: 14px 0;
+  border: none;
+  border-radius: 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  font-size: 14px;
+}
+.balanceEntry span {
+  flex: 1;
+}
+.balanceEntry b,
+.balanceTotals strong {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.balanceEntry i,
+.balanceTotals strong {
+  color: var(--lime);
+}
+.balanceTotals .top {
+  border-bottom: 1px solid var(--line);
+  padding: 14px 0;
+  font-size: 14px;
+}
+.empty button {
+  margin: 15px auto;
+}
+#takePrice {
+  color: var(--lime);
+  font-size: 14px;
+  padding: 12px;
+}
+.entryResult:has(#preview[hidden]) {
+  display: none;
+}
+#expense .entryResult {
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+#expense #preview {
+  color: var(--muted);
+}
+#projected {
+  color: var(--lime);
+}
+#expense #amount {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+#expense .pair input {
+  font-size: 16px;
+}
+#expense form {
+  grid-template-columns: minmax(0, 1fr);
+}
+#expense .pair {
+  align-items: end;
+}
+#expense .pair #expenseDate {
+  flex: 1.1;
+}
+#expense .pair select {
+  text-overflow: ellipsis;
+}
+#expense #save {
+  min-height: 48px;
+  height: auto;
+  padding: 14px;
+}
+#expense input,
+#expense select {
+  caret-color: var(--lime);
+}
+#expense label,
+#expense .pair,
+#expense .choice {
+  min-width: 0;
+}
+#expense #entry {
+  gap: 12px;
+}
+#expense .tabs button {
+  white-space: nowrap;
+}
+@media (max-width: 540px) {
+  #explain {
+    font-size: 13px;
+  }
+  #expense #entry {
+    gap: 10px;
+    margin-top: 10px;
+  }
+  #expense input,
+  #expense select {
+    height: 44px;
+  }
+  #expense #entry .money b {
+    top: 13px;
+  }
+  #expense .choice,
+  #expense input,
+  #expense select {
+    margin-top: 5px;
+  }
+  #expense #date {
+    padding-inline: 6px;
+  }
+  #expense .entryResult {
+    font-size: 13px;
+  }
+  .empty button {
+    font-size: 14px;
+  }
+  #expense .tabs button i {
+    display: none;
+  }
+}
+@media (max-width: 355px) {
+  #expense .pair {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
 .duo {
   right: 1%;
   width: 52%;
@@ -333,6 +475,38 @@ dialog {
 #hub .columns {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: stretch;
+}
+#hub .single {
+  grid-template-columns: minmax(0, 1fr);
+}
+.homeSetup {
+  margin: 20px auto;
+  min-height: 44px;
+  background: transparent;
+  color: var(--muted);
+}
+#content .homeSettings {
+  gap: 0;
+}
+.homeSettings .checkField {
+  min-height: 48px;
+  padding-block: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.homeSettings .chips {
+  margin-block: 16px;
+}
+#hub .nowList .item {
+  padding-block: 5px;
+}
+#hub .nowList .itemTitle {
+  padding-block: 8px;
+}
+#hub .nowList .itemTitle small {
+  margin-top: 2px;
+}
+.homeSettings input[type="checkbox"] {
+  flex: none;
 }
 #agenda > .top,
 #board > .top {
