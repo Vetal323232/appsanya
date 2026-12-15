@@ -137,6 +137,7 @@ main {
 }
 .hero {
   position: relative;
+  padding: 0 36px;
   isolation: isolate;
   overflow: hidden;
   background: var(--lime);

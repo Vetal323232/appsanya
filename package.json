@@ -4,7 +4,7 @@
   "description": "",
   "main": "server.js",
   "scripts": {
-    "test": "node test.js",
+    "test": "node household.test.js && node test.js",
     "start": "node server.js"
   },
   "keywords": [],

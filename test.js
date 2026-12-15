@@ -11,15 +11,25 @@ async function run() {
     const page = await browser.newPage({
       viewport: { width: 1340, height: 1020 },
     });
-    page.setDefaultTimeout(4000);
+    page.setDefaultTimeout(5000);
+    const errors = [];
+    page.on("pageerror", (e) => {
+      console.log("Page error", e);
+      errors.push(e.message);
+    });
+    const waitUI = async (p) => {
+      await p.evaluate(() => document.fonts.ready);
+      await p.waitForTimeout(800);
+    };
     const url = "http://127.0.0.1:43219/";
     const open = async (p) => {
       await Promise.all([
-        p.waitForResponse((r) => r.url() === url + "entries"),
+        p.waitForResponse((r) => r.url() === url + "state"),
         p.goto(url),
       ]);
     };
     await open(page);
+    await waitUI(page);
     await page.screenshot({ path: "desktop.png", fullPage: true });
     await page.click("#connect");
     await page.waitForSelector("dialog[open]");
@@ -34,6 +44,7 @@ async function run() {
       isMobile: true,
     });
     await open(mobile);
+    await waitUI(mobile);
     await mobile.screenshot({ path: "mobile.png", fullPage: true });
     assert(
       await mobile.evaluate(() => document.body.scrollWidth <= innerWidth),
@@ -45,6 +56,8 @@ async function run() {
       await page.fill("#amount", amount);
       await page.click("#save");
     }
+    await page.click('#pages button[data-page="money"]');
+    await page.click("#newEntry");
     await add("Пакеты", "10,01");
     await balance(page, "5.00");
     await balance(mobile, "5.00");
@@ -59,21 +72,23 @@ async function run() {
         .evaluate((el) => getComputedStyle(el).animationName),
       "none",
     );
+    await page.click("#newEntry");
     await page.click("#payers button:last-child");
     await page.selectOption("#split", "other");
     await add("Книга", "12");
     await balance(page, "7.00");
     assert.equal(await page.textContent("#state"), "Виталик должен Сане");
-    await page.click("#kinds button:last-child");
+    await page.click("#settle");
     await page.click("#payers button:first-child");
     await add(null, "7");
     await balance(page, "0.00");
+    await page.click("#newEntry");
     await page.selectOption("#split", "custom");
     await page.fill("#share", "4.50");
     await add("Пицца", "15");
     await balance(page, "4.50");
     await page.click(".row");
-    await page.click("text=Изменить");
+    await page.click("#content button:has-text('Изменить')");
     await page.fill("#share", "3");
     await page.click("#save");
     await balance(page, "3.00");
@@ -82,6 +97,142 @@ async function run() {
     await page.click("text=Да, удалить");
     await balance(page, "0.00");
     assert.equal((await page.request.get(url + "entries")).status(), 403);
+    const go = (pageName) =>
+      page.click('#pages [data-page="' + pageName + '"]');
+    const submit = async (fields = {}) => {
+      for (const [key, value] of Object.entries(fields)) {
+        const loc = page.locator('#content [name="' + key + '"]');
+        if (typeof value === "boolean") await loc.setChecked(value);
+        else if ((await loc.evaluate((el) => el.tagName)) === "SELECT")
+          await loc.selectOption(value);
+        else await loc.fill(value);
+      }
+      await page.click("#content .primary");
+      await page.waitForSelector("#modal", { state: "hidden" });
+    };
+    const wait = (selector) => page.waitForSelector(selector);
+    const snap = async (name) => {
+      await waitUI(page);
+      await page.screenshot({ path: name + ".png", fullPage: true });
+    };
+    await go("home");
+    await page.click("#profile");
+    await page.click("#content button:has-text('Саня')");
+    await page.click("#board .tool");
+    await submit({
+      title: "Гости в субботу",
+      detail: "Придут к 19:00",
+      pinned: true,
+    });
+    await wait("#board .note");
+    await page.click(".tile.buy .addTile");
+    await submit({ title: "Молоко", quantity: "1 л" });
+    await page.click(".tile.buy .tileLink");
+    await wait("#workList .item");
+    await page.reload();
+    await wait("#workList .item");
+    await page.click("#workList .tick");
+    await wait(".basket");
+    await page.click("#workList .basket .primary");
+    await page.fill("#amount", "12.40");
+    await page.click("#save");
+    await wait("#past .item");
+    await go("money");
+    await balance(page, "6.20");
+    assert.equal(await page.textContent("#state"), "Виталик должен Сане");
+    await page.click("#budget .flat");
+    await submit({ amount: "1200" });
+    await wait("#budget progress");
+    await page.click("#bills .tool");
+    await submit({
+      title: "Интернет",
+      amount: "48",
+      category: "Коммунальные",
+      owner: "0",
+    });
+    await page.click("#bills .pay");
+    await page.click("#save");
+    await balance(page, "17.80");
+    await wait("#bills summary");
+    assert.equal(await page.locator("#bills>.item").count(), 1);
+    await snap("money");
+    await page.fill("#query", "Интернет");
+    assert.equal(await page.locator("#list .row").count(), 1);
+    const [csv] = await Promise.all([
+      page.waitForEvent("download"),
+      page.click("#csv"),
+    ]);
+    assert.match(csv.suggestedFilename(), /csv$/);
+    await go("chore");
+    await page.click("#mast button");
+    await submit({
+      title: "Вынести мусор",
+      repeat: "week",
+      rotate: true,
+      owner: "1",
+    });
+    await page.click("#workList .tick");
+    await page.click("#content button:has-text('Саня')");
+    await wait("#workList .item:has-text('Виталик')");
+    await wait("#past .item:has-text('Саня')");
+    await snap("chores");
+    await go("event");
+    await wait("#tools .calendar");
+    await page.click("#mast button");
+    await submit({ title: "Кино", time: "19:00" });
+    await page.click("#extraTools .tool");
+    await submit({ title: "Сырники", detail: "Творог\nСахар\nСахар\nЯйца" });
+    const [ics] = await Promise.all([
+      page.waitForEvent("download"),
+      page.click("#workList .top .tool"),
+    ]);
+    assert.match(ics.suggestedFilename(), /ics$/);
+    await snap("plans");
+    await page.click("#extraTools button:has-text('Сырники')");
+    await page.click("#content button:has-text('Ингредиенты')");
+    await submit();
+    await go("buy");
+    assert.equal(await page.locator("#workList .item").count(), 3);
+    await page.click("#tools .tool");
+    await submit({ title: "Кефир", quantity: "2 шт." });
+    await snap("shopping");
+    await go("home");
+    await snap("active");
+    await page.setViewportSize({ width: 360, height: 750 });
+    for (const tab of ["home", "event", "chore", "buy", "money"]) {
+      await go(tab);
+      assert(
+        await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+        tab + " overflow",
+      );
+      await snap("phone-" + tab);
+    }
+    await page.click("#newEntry");
+    await page.fill("#title", "Смешанный чек");
+    await page.fill("#amount", "30.01");
+    await page.selectOption("#split", "receipt");
+    await page.fill(".line input:first-child", "Мыло");
+    await page.fill(".line input:nth-child(2)", "31");
+    await page.selectOption(".line select", "0");
+    await page.click("#save");
+    assert(await page.isVisible("#expense"));
+    await page.fill(".line input:nth-child(2)", "6");
+    await page.click("#addLine");
+    await page.fill(".line:last-child input:first-child", "Чай");
+    await page.fill(".line:last-child input:nth-child(2)", "2");
+    await page.selectOption(".line:last-child select", "1");
+    assert.match(
+      await page.textContent("#preview"),
+      /Саня — 13.01 CHF · Виталик — 17.00 CHF/,
+    );
+    await snap("check");
+    await page.click("#save");
+    await balance(page, "0.80");
+    await page.click("#list .row:has-text('Смешанный')");
+    await page.click("#content button:has-text('Изменить')");
+    assert.equal(await page.locator(".line").count(), 2);
+    await page.click("#cancel");
+    assert.deepEqual(errors, []);
     console.log("OK");
   } finally {
     await browser.close();

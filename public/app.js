@@ -1,5 +1,22 @@
 const $ = (id) => document.getElementById(id);
 const icons = {
+  plus: "M12 4v16M4 12h16",
+  home: "M3 10 12 3 21 10V21H15V14H9V21H3Z",
+  wallet:
+    "M20 8H5a2 2 0 0 1 0-4H18V8M3 6V18Q3 21 6 21H21V8M21 12H16a2 2 0 0 0 0 4h5",
+  cart: "M2 3h3l3 13h11l3-9H6m5 13a1 1 0 1 1-2 0 1 1 0 1 1 2 0m9 0a1 1 0 1 1-2 0 1 1 0 1 1 2 0",
+  tasks:
+    "M8 5H5Q3 5 3 7V19Q3 21 5 21H19Q21 21 21 19V7Q21 5 19 5H16M8 3H16V7H8ZM8 14l3 3 5-6",
+  calendar:
+    "M4 5H20Q21 5 21 6V20Q21 21 20 21H4Q3 21 3 20V6Q3 5 4 5M3 10h18M8 3v4M16 3v4M8 14h1m4 0h1m-6 3h1",
+  arrow: "M5 19 19 5M5 5h14v14",
+  prev: "M15 6l-6 6 6 6",
+  next: "M9 6l6 6-6 6",
+  download: "M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4",
+  pin: "M8 3H16L15 10L19 14H5L9 10ZM12 14v7",
+  dice: "M4 3H20L21 4V20L20 21H4L3 20V4ZM8 8h.1M16 16h.1M12 12h.1M16 8h.1M8 16h.1",
+  clock: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2",
+
   qr: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h4v4m-7-1v1m7-7v.2",
   bag: "M5 7h14l2 14H3zM9 9V6a3 3 0 0 1 6 0v3",
   transfer: "M3 8h17l-4-4M21 16H4l4 4",
@@ -40,12 +57,35 @@ let payment = false,
   filter = 0,
   key = location.hash.slice(1) || localStorage.keyToken,
   revision = 0;
-const modal = document.querySelector("dialog");
+const modal = $("modal");
+const categories = [
+  "Продукты",
+  "Для дома",
+  "Жильё",
+  "Коммунальные",
+  "Кафе",
+  "Досуг",
+  "Транспорт",
+  "Другое",
+];
+for (const cat of categories) $("category").add(new Option(cat, cat));
+let items = [],
+  links = [],
+  busy = false,
+  lastDay = "",
+  editRev;
+function ref({ id, rev }) {
+  return { id, rev };
+}
+const netBalance = () =>
+  rows.reduce((sum, e) => sum + (e.payer === 0 ? 1 : -1) * e.share, 0);
+
 function show(title, description) {
   $("modalTitle").textContent = title;
   $("content").replaceChildren();
-  append($("content"), "p", description);
+  if (description) append($("content"), "p", description);
   modal.showModal();
+  modal.scrollTop = 0;
 }
 function append(parent, tag, value) {
   const el = document.createElement(tag);
@@ -67,36 +107,53 @@ async function api(path, method = "GET", body) {
   });
   if (!response.ok)
     throw Error(
-      response.status === 403
-        ? "Для доступа откройте ссылку из QR-кода на компьютере."
-        : "Не удалось обработать запись. Проверьте данные и обновите страницу.",
+      response.status === 409
+        ? "Запись уже изменилась на другом устройстве. Откройте её заново."
+        : response.status === 413
+          ? "Слишком большой список. Разделите его на части."
+          : response.status === 403
+            ? "Для доступа откройте ссылку из QR-кода на компьютере."
+            : "Не удалось обработать запись. Проверьте данные и обновите страницу.",
     );
   return response.json();
 }
-async function refresh(method, entry) {
+async function refresh(command) {
+  if (busy) {
+    if (command) toast("Дождитесь сохранения и повторите действие", true);
+    return false;
+  }
+  if (command) busy = true;
   const current = ++revision;
   try {
-    const updated = await api("entries", method, entry);
-    if (current === revision) {
-      warn();
-      if (method || JSON.stringify(rows) !== JSON.stringify(updated)) {
-        rows = updated;
-        render();
-      }
+    const updated = await api("state", command ? "POST" : "GET", command);
+    if (current !== revision) return false;
+    warn();
+    if (
+      command ||
+      lastDay !== today() ||
+      JSON.stringify({ entries: rows, items }) !== JSON.stringify(updated)
+    ) {
+      rows = updated.entries;
+      items = updated.items;
+      lastDay = today();
+      render();
     }
     return true;
   } catch (error) {
-    warn(
-      error instanceof TypeError || error.name === "TimeoutError"
-        ? "Нет связи с компьютером. Проверьте Wi-Fi и запущено ли приложение."
-        : error.message,
-    );
-    if (method)
-      show(
-        "Изменения не подтверждены",
-        "Проверьте историю после восстановления связи.",
-      );
+    if (current === revision) {
+      const msg =
+        error instanceof TypeError || error.name === "TimeoutError"
+          ? "Нет связи с компьютером. Проверьте Wi-Fi и повторите после сверки данных."
+          : error.message;
+      warn(msg);
+      if (command) {
+        toast(msg, true);
+        setTimeout(() => refresh(), 500);
+      }
+    }
     return false;
+  } finally {
+    if (command) busy = false;
   }
 }
 const motion = matchMedia("(prefers-reduced-motion: no-preference)");
@@ -154,10 +211,7 @@ function celebrate() {
   }
 }
 function render() {
-  const net = rows.reduce(
-    (sum, e) => sum + (e.payer === 0 ? 1 : -1) * e.share,
-    0,
-  );
+  const net = netBalance();
   const value = format(Math.abs(net));
   if ($("balance").textContent !== value) {
     $("balance").textContent = value;
@@ -178,16 +232,47 @@ function render() {
         ? "Саня должен Виталику"
         : "Виталик должен Сане";
   $("state").parentElement.classList.toggle("debt", !!net);
+  $("settle").lastChild.textContent = net ? "Погасить" : "Возврат";
+  renderHome();
+  renderHistory();
+}
+function selectedRows() {
+  const search = $("query").value.toLowerCase().trim();
+  return rows
+    .filter(
+      (e) =>
+        (!filter || e.kind === ["", "expense", "payment"][filter]) &&
+        e.date.startsWith($("period").value) &&
+        [
+          e.title,
+          e.category,
+          names[e.payer],
+          ...(e.contents || []),
+          ...(e.lines || []).map((l) => l.title),
+        ]
+          .join(" ")
+          .toLowerCase()
+          .includes(search),
+    )
+    .sort((a, b) => b.date.localeCompare(a.date));
+}
+function renderHistory() {
+  const month = $("period").value;
+  $("period").length = 1;
+  for (const m of [...new Set(rows.map((e) => e.date.slice(0, 7)))]
+    .sort()
+    .reverse())
+    $("period").add(new Option(monthName(m), m));
+  $("period").value = month;
   const list = $("list");
   list.replaceChildren();
-  const selected = rows
-    .filter((e) => !filter || e.kind === ["", "expense", "payment"][filter])
-    .sort((a, b) => b.date.localeCompare(a.date));
+  const selected = selectedRows();
+  $("csv").disabled = !selected.length;
   if (!selected.length) {
     list.innerHTML =
       '<div class="empty"><img src="/receipt.svg" alt=""><h3>Здесь пока пусто</h3><p></p></div>';
-    list.querySelector("p").textContent = filter
-      ? "В этой категории ещё нет операций."
+    list.querySelector("p").textContent = rows.length
+      ? "Попробуйте другой запрос или фильтр."
       : "Добавьте первую операцию, и она появится здесь.";
   }
   for (const e of selected) {
@@ -209,11 +294,12 @@ function render() {
       "small",
       e.kind === "payment"
         ? "Возврат"
-        : e.split === "half"
-          ? "Поровну"
-          : e.split === "other"
-            ? "За другого"
-            : "Свои доли",
+        : e.category ||
+            (e.split === "half"
+              ? "Поровну"
+              : e.split === "other"
+                ? "За другого"
+                : "Свои доли"),
     );
     row.onclick = () => details(e);
   }
@@ -238,18 +324,41 @@ function details(e) {
         " — " +
         money(e.share),
     );
+  if (e.kind === "expense") append($("content"), "p", e.category || "Другое");
+  if (e.contents?.length) append($("content"), "p", e.contents.join(", "));
+  if (e.lines) {
+    for (const line of e.lines)
+      append(
+        $("content"),
+        "p",
+        line.title + " · " + resident(line.owner) + " · " + money(line.amount),
+      );
+    const remaining = e.amount - e.lines.reduce((s, l) => s + l.amount, 0);
+    if (remaining)
+      append($("content"), "p", "Остаток поровну · " + money(remaining));
+  }
   const edit = append($("content"), "button", "Изменить");
   edit.className = "primary";
   edit.onclick = () => {
     modal.close();
-    reset(e);
-    $("heading").scrollIntoView({ block: "start" });
+    openExpense(e);
+  };
+  append($("content"), "button", "Повторить сегодня").onclick = () => {
+    modal.close();
+    openExpense({ ...e, id: null, date: today() });
   };
   append($("content"), "button", "Удалить").onclick = () => {
-    show("Удалить операцию?", e.title + " · " + money(e.amount));
+    show(
+      "Удалить операцию?",
+      e.title +
+        " · " +
+        money(e.amount) +
+        (e.contents?.length ? ". Покупки и счета останутся в архиве." : ""),
+    );
     append($("content"), "button", "Да, удалить").onclick = async () => {
       modal.close();
-      if ((await refresh("DELETE", { id: e.id })) && editing === e.id) reset();
+      if (await refresh({ action: "deleteEntry", data: ref(e) }))
+        toast("Операция удалена");
     };
   };
 }
@@ -264,12 +373,79 @@ Array.from($("menu").children).forEach(
     (b.onclick = () => {
       filter = i;
       $("filter").querySelector("span").textContent = b.textContent;
-      render();
+      renderHistory();
     }),
 );
+function addLine(line = {}) {
+  const row = node($("lines"), "div", "line");
+  const product = append(row, "input");
+  product.placeholder = "Что купили";
+  product.setAttribute("aria-label", "Позиция");
+  product.value = line.title || "";
+  product.maxLength = 100;
+  const amount = append(row, "input");
+  amount.placeholder = "CHF";
+  amount.inputMode = "decimal";
+  amount.setAttribute("aria-label", "Цена позиции");
+  amount.value = line.amount ? format(line.amount) : "";
+  const owner = append(row, "select");
+  owner.setAttribute("aria-label", "Чья покупка?");
+  for (const n of [2, 0, 1])
+    owner.add(new Option(n === 2 ? "Обоим" : names[n], n));
+  owner.value = line.owner ?? 2;
+  const remove = btn(row, "×", () => {
+    row.remove();
+    update();
+  });
+  remove.setAttribute("aria-label", "Удалить позицию");
+  return product;
+}
+$("addLine").onclick = () => {
+  addLine().focus();
+  update();
+};
+function readLines() {
+  const lines = [];
+  for (const row of $("lines").children) {
+    const [product, cost, owner] = row.children;
+    cost.setCustomValidity("");
+    product.setCustomValidity("");
+    if (!cost.value.trim()) continue;
+    if (!product.value.trim()) product.setCustomValidity("Введите название");
+    if (!parse(cost.value)) cost.setCustomValidity("Укажите цену в CHF");
+    lines.push({
+      title: product.value.trim(),
+      amount: parse(cost.value),
+      owner: Number(owner.value),
+    });
+  }
+  return lines;
+}
 function values() {
   const amount = parse($("amount").value),
     split = $("split").value;
+  if (!payment && split === "receipt") {
+    const lines = readLines();
+    const share = receiptShare(amount, payer, lines);
+    const rest = amount - lines.reduce((s, l) => s + l.amount, 0);
+    const message = !lines.length
+      ? "Укажите цену хотя бы одной позиции"
+      : lines.length > 300
+        ? "Максимум 300 позиций"
+        : rest < 0
+          ? "Сумма позиций больше суммы чека"
+          : "";
+    $("remainder").textContent =
+      message ||
+      (!Number.isFinite(rest)
+        ? "Проверьте сумму и цены"
+        : rest
+          ? "Остаток поровну · " + money(rest)
+          : "Все позиции учтены");
+    $("remainder").classList.toggle("late", !!message);
+    if (message) $("lines").querySelector("input").setCustomValidity(message);
+    return { amount, share, split, lines };
+  }
   const share =
     payment || split === "other"
       ? amount
@@ -288,11 +464,14 @@ function update() {
       b.setAttribute("aria-pressed", index === i);
     });
   }
-  $("what").hidden = $("how").hidden = payment;
+  $("categoryLabel").hidden = $("what").hidden = $("how").hidden = payment;
   $("title").required = !payment;
   $("who").textContent = payment ? "Кто вернул деньги?" : "Кто оплатил?";
   $("split").options[1].textContent = "Всё за " + (payer ? "Виталика" : "Саню");
   $("extra").hidden = payment || $("split").value !== "custom";
+  $("receipt").hidden = $("receipt").disabled =
+    payment || $("split").value !== "receipt";
+  if (!$("receipt").hidden && !$("lines").children.length) addLine();
   $("extra").firstElementChild.textContent =
     "Доля " + (payer ? "Виталика" : "Сани") + " в CHF";
   $("save").textContent = editing
@@ -313,23 +492,47 @@ function update() {
       " — " +
       money(share);
 }
+function openExpense(e, sources = []) {
+  links = sources;
+  editRev = e?.rev;
+  $("kinds").hidden = !!links.length || !!e?.contents?.length;
+  $("source").hidden = !links.length;
+  $("source").textContent = links.map((i) => i.title).join(", ");
+  $("expense").showModal();
+  $("expense").scrollTop = 0;
+  reset(e);
+}
 function reset(e) {
   editing = e?.id;
   $("entry").reset();
+  $("lines").replaceChildren();
+  if (e?.lines) e.lines.forEach(addLine);
+  else if (links[0]?.type === "buy")
+    links.forEach((i) => addLine({ title: i.title }));
   $("heading").textContent = editing ? "Изменить операцию" : "Новая операция";
-  $("cancel").hidden = !editing;
+  $("category").value = e?.category || (e?.id ? "Другое" : "Продукты");
   payment = e?.kind === "payment";
-  payer = e?.payer ?? Number(localStorage.payer || 0);
+  payer = e?.payer ?? me();
   $("date").value = e?.date || today();
   $("split").value = e?.split || "half";
   if (e) {
-    $("amount").value = format(e.amount);
-    if (!payment) $("title").value = e.title;
+    if (e.amount) $("amount").value = format(e.amount);
+    if (!payment) $("title").value = e.title || "";
     if (e.split === "custom") $("share").value = format(e.share);
   }
   update();
 }
-$("cancel").onclick = () => reset();
+$("cancel").onclick = () => $("expense").close();
+$("newEntry").onclick = () => openExpense();
+$("settle").onclick = () => {
+  const n = netBalance();
+  openExpense({
+    kind: "payment",
+    payer: n > 0 ? 1 : n < 0 ? 0 : me(),
+    amount: Math.min(Math.abs(n), 99999999),
+  });
+};
+$("query").oninput = $("period").onchange = renderHistory;
 Array.from($("kinds").children).forEach(
   (b, i) =>
     (b.onclick = () => {
@@ -347,38 +550,60 @@ Array.from($("payers").children).forEach(
 $("entry").oninput = update;
 $("entry").onsubmit = async (event) => {
   event.preventDefault();
-  const { amount, share, split } = values();
+  const { amount, share, split, lines } = values();
   const title = payment ? "Возврат долга" : $("title").value.trim();
   if (!title) $("title").setCustomValidity("Укажите покупку");
   if (!amount)
     $("amount").setCustomValidity("Введите сумму от 0.01 до 999999.99");
-  if (amount && !(share >= 0 && share <= amount))
+  if (
+    split === "custom" &&
+    !payment &&
+    amount &&
+    !(share >= 0 && share <= amount)
+  )
     $("share").setCustomValidity("Введите долю от 0 до " + format(amount));
   if (!$("entry").reportValidity()) return;
   $("save").disabled = true;
   if (
-    await refresh("POST", {
-      id: editing,
-      title,
-      amount,
-      share,
-      payer,
-      split: payment ? "other" : split,
-      date: $("date").value,
-      kind: payment ? "payment" : "expense",
+    await refresh({
+      action: "entry",
+      links: links.map(ref),
+      data: {
+        rev: editRev,
+        category: payment ? "Другое" : $("category").value,
+        id: editing,
+        lines,
+        title,
+        amount,
+        share,
+        payer,
+        split: payment ? "other" : split,
+        date: $("date").value,
+        kind: payment ? "payment" : "expense",
+      },
     })
   ) {
-    if (!editing) localStorage.payer = payer;
-    filter = 0;
-    $("filter").querySelector("span").textContent = "Все";
-    reset();
-    render();
-    $("list").scrollTop = 0;
-    window.scrollTo({
-      top: 0,
-      behavior: motion.matches ? "smooth" : "instant",
-    });
-    setTimeout(celebrate, window.scrollY > 100 ? 320 : 0);
+    $("expense").close();
+    toast(
+      editing
+        ? "Изменения сохранены"
+        : payment
+          ? "Возврат записан"
+          : "Расход добавлен",
+    );
+    if (currentPage === "money") {
+      filter = 0;
+      $("query").value = $("period").value = "";
+      $("filter").querySelector("span").textContent = "Все";
+      renderHistory();
+    }
+    if (!hero.closest("[hidden]"))
+      window.scrollTo({
+        top: 0,
+        behavior: motion.matches ? "smooth" : "instant",
+      });
+    if (!hero.closest("[hidden]"))
+      setTimeout(celebrate, window.scrollY > 100 ? 320 : 0);
   }
   $("save").disabled = false;
 };
@@ -411,15 +636,16 @@ $("connect").onclick = async () => {
   }
 };
 async function init() {
-  reset();
-  render();
+  const onboarding = location.hash && !localStorage.resident;
+  $("balance").textContent = "—";
+  $("state").textContent = "Подключаемся…";
+  $("overview").inert = true;
   if (location.hostname === "127.0.0.1")
     key = await (await fetch("/key", { headers: { "x-local": "1" } })).json();
   if (key) localStorage.keyToken = key;
   if (location.hash) history.replaceState(null, "", "/");
-  await refresh();
+  if ((await refresh()) && onboarding) $("profile").click();
   setInterval(() => {
     if (!document.hidden && !$("save").disabled) refresh();
   }, 3500);
 }
-init();

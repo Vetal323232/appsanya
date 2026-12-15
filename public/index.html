@@ -5,7 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>На двоих — Виталик и Саня</title>
     <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/home.css" />
+    <script defer src="/split.js"></script>
     <script defer src="/app.js"></script>
+    <script defer src="/home.js"></script>
   </head>
   <body>
     <header>
@@ -26,9 +29,12 @@
             /></svg
           >На двоих
         </div>
-        <div class="people">
-          <img src="/v.svg" /><img src="/s.svg" /><b>Виталик и Саня</b>
-        </div>
+        <div id="pages" role="navigation" aria-label="Разделы"></div>
+        <button
+          id="profile"
+          title="Кто сейчас в приложении?"
+          aria-label="Выбрать профиль"
+        ></button>
         <button
           id="connect"
           title="Подключить телефон"
@@ -40,167 +46,136 @@
     </header>
     <main>
       <div id="warning" role="alert" hidden></div>
-      <section class="hero">
-        <div class="intro">
-          <div class="label">Общий баланс</div>
-          <div class="total" aria-live="polite">
-            <span id="balance">0.00</span> CHF
+      <div id="overview">
+        <section class="hero">
+          <div class="intro">
+            <div class="label">Общий баланс</div>
+            <div class="total" aria-live="polite">
+              <span id="balance">0.00</span> CHF
+            </div>
+            <div class="status">
+              <i data-icon="check"></i><span id="state">Вы в расчёте</span>
+            </div>
+            <div class="actions">
+              <button id="newEntry"><i data-icon="plus"></i>Расход</button>
+              <button id="settle"><i data-icon="transfer"></i>Возврат</button>
+            </div>
           </div>
-          <div class="status">
-            <i data-icon="check"></i><span id="state">Вы в расчёте</span>
-          </div>
-        </div>
-        <svg
-          class="duo"
-          viewBox="0 0 600 300"
-          aria-hidden="true"
-          fill="#101010"
-          stroke="#101010"
-          stroke-width="5"
-          stroke-linejoin="round"
-          stroke-linecap="round"
-        >
-          <defs>
-            <g id="spark" stroke="none">
-              <path d="M0-28Q2-2 25 0Q2 2 0 28Q-2 2-25 0Q-2-2 0-28Z" />
-            </g>
-            <g id="coin">
-              <ellipse cy="8" rx="41" ry="26" />
-              <ellipse rx="41" ry="26" fill="#fffefa" />
-              <ellipse rx="31" ry="18" fill="#c2ff45" stroke-width="2" />
-              <path d="M-10 0h20M0-8V8" stroke-width="6" />
-            </g>
-          </defs>
-          <g class="trail" fill="none" stroke-width="3">
-            <ellipse
-              cx="311"
-              cy="151"
-              rx="279"
-              ry="77"
-              transform="rotate(-19 311 151)"
-            />
-            <ellipse
-              cx="312"
-              cy="151"
-              rx="280"
-              ry="72"
-              transform="rotate(15 312 151)"
-              stroke-dasharray="8 11"
-            />
-          </g>
-          <g transform="translate(381 151) rotate(15)">
-            <g class="buddy">
-              <rect x="-96" y="-100" width="204" height="204" rx="54" />
-              <rect
-                x="-101"
-                y="-110"
-                width="202"
-                height="204"
-                rx="54"
-                fill="#fffef6"
-              />
-              <g class="eyes">
-                <ellipse cx="-38" cy="-28" rx="15" ry="34" />
-                <ellipse cx="17" cy="-28" rx="15" ry="34" />
+          <svg
+            class="duo"
+            viewBox="0 0 600 300"
+            aria-hidden="true"
+            fill="#101010"
+            stroke="#101010"
+            stroke-width="5"
+            stroke-linejoin="round"
+            stroke-linecap="round"
+          >
+            <defs>
+              <g id="spark" stroke="none">
+                <path d="M0-28Q2-2 25 0Q2 2 0 28Q-2 2-25 0Q-2-2 0-28Z" />
               </g>
-              <path
-                d="M-62 25Q-9 88 50 17M40 14l18 10"
-                stroke-width="9"
-                fill="none"
+              <g id="coin">
+                <ellipse cy="8" rx="41" ry="26" />
+                <ellipse rx="41" ry="26" fill="#fffefa" />
+                <ellipse rx="31" ry="18" fill="#c2ff45" stroke-width="2" />
+                <path d="M-10 0h20M0-8V8" stroke-width="6" />
+              </g>
+            </defs>
+            <g class="trail" fill="none" stroke-width="3">
+              <ellipse
+                cx="311"
+                cy="151"
+                rx="279"
+                ry="77"
+                transform="rotate(-19 311 151)"
+              />
+              <ellipse
+                cx="312"
+                cy="151"
+                rx="280"
+                ry="72"
+                transform="rotate(15 312 151)"
+                stroke-dasharray="8 11"
               />
             </g>
-          </g>
-          <g transform="translate(208 168) rotate(-13)">
-            <g class="buddy left">
-              <path
-                id="burst"
-                d="M0-133 22-88 58-121 57-73 106-85 83-42 134-34 92-3 136 23 86 35 114 77 62 69 67 119 26 88 6 134-17 89-55 123-54 73-103 89-80 44-131 36-91 6-136-20-86-34-115-74-64-68-70-119-27-87Z"
-                fill="#b399ff"
-              />
-              <g class="eyes">
-                <ellipse cx="-16" cy="-21" rx="25" ry="42" fill="white" />
-                <ellipse cx="34" cy="-21" rx="25" ry="42" fill="white" />
-                <g class="pupils">
-                  <ellipse cx="-10" cy="-16" rx="10" ry="21" />
-                  <ellipse cx="40" cy="-16" rx="10" ry="21" />
+            <g transform="translate(381 151) rotate(15)">
+              <g class="buddy">
+                <rect x="-96" y="-100" width="204" height="204" rx="54" />
+                <rect
+                  x="-101"
+                  y="-110"
+                  width="202"
+                  height="204"
+                  rx="54"
+                  fill="#fffef6"
+                />
+                <g class="eyes">
+                  <ellipse cx="-38" cy="-28" rx="15" ry="34" />
+                  <ellipse cx="17" cy="-28" rx="15" ry="34" />
                 </g>
+                <path
+                  d="M-62 25Q-9 88 50 17M40 14l18 10"
+                  stroke-width="9"
+                  fill="none"
+                />
               </g>
-              <path d="M-23 34Q12 47 43 29Q37 68 10 67Q-12 67-23 34Z" />
-              <path
-                d="M-3 59Q4 49 22 58Q13 67-3 59Z"
-                stroke="none"
-                fill="#ff876a"
-              />
             </g>
-          </g>
-          <g transform="translate(89 54) rotate(-32)">
-            <use class="coin" href="#coin" />
-          </g>
-          <g transform="translate(491 242) rotate(28)">
-            <use class="coin second" href="#coin" />
-          </g>
-          <use x="281" y="29" href="#spark" class="spark" />
-          <use x="552" y="146" href="#spark" class="spark" />
-          <use x="55" y="188" href="#spark" class="spark" />
-          <path
-            d="M140 62l-14-16m34 4-5-23m355 158 19 11m-25 3 9 15"
-            fill="none"
-          />
-        </svg>
-      </section>
-      <div class="grid">
-        <section class="panel">
-          <h2 id="heading">Новая операция</h2>
-          <form id="entry">
-            <div class="tabs" id="kinds">
-              <button type="button"><i data-icon="bag"></i>Расход</button
-              ><button type="button">
-                <i data-icon="transfer"></i>Возврат долга
-              </button>
-            </div>
-            <label id="what"
-              >Что купили?<input
-                id="title"
-                maxlength="100"
-                placeholder="Например, мусорные пакеты"
-                required
-            /></label>
-            <div class="pair">
-              <label
-                >Сумма<span class="money"
-                  ><input
-                    required
-                    inputmode="decimal"
-                    placeholder="0.00"
-                    id="amount"
-                  /><b>CHF</b></span
-                ></label
-              >
-              <label>Дата<input type="date" required id="date" /></label>
-            </div>
-            <div>
-              <span id="who">Кто оплатил?</span>
-              <div class="choice" id="payers">
-                <button type="button"><img src="/v.svg" />Виталик</button
-                ><button type="button"><img src="/s.svg" />Саня</button>
-              </div>
-            </div>
-            <label id="how"
-              >Как разделить?<select id="split">
-                <option value="half">Поровну (50/50)</option>
-                <option value="other">За другого</option>
-                <option value="custom">Своя доля</option>
-              </select></label
-            >
-            <label hidden id="extra"
-              ><span></span
-              ><input inputmode="decimal" id="share" placeholder="0.00"
-            /></label>
-            <div hidden id="preview"></div>
-            <button class="primary" id="save">＋ Добавить расход</button
-            ><button type="button" hidden id="cancel">Отменить</button>
-          </form>
+            <g transform="translate(208 168) rotate(-13)">
+              <g class="buddy left">
+                <path
+                  id="burst"
+                  d="M0-133 22-88 58-121 57-73 106-85 83-42 134-34 92-3 136 23 86 35 114 77 62 69 67 119 26 88 6 134-17 89-55 123-54 73-103 89-80 44-131 36-91 6-136-20-86-34-115-74-64-68-70-119-27-87Z"
+                  fill="#b399ff"
+                />
+                <g class="eyes">
+                  <ellipse cx="-16" cy="-21" rx="25" ry="42" fill="white" />
+                  <ellipse cx="34" cy="-21" rx="25" ry="42" fill="white" />
+                  <g class="pupils">
+                    <ellipse cx="-10" cy="-16" rx="10" ry="21" />
+                    <ellipse cx="40" cy="-16" rx="10" ry="21" />
+                  </g>
+                </g>
+                <path d="M-23 34Q12 47 43 29Q37 68 10 67Q-12 67-23 34Z" />
+                <path
+                  d="M-3 59Q4 49 22 58Q13 67-3 59Z"
+                  stroke="none"
+                  fill="#ff876a"
+                />
+              </g>
+            </g>
+            <g transform="translate(89 54) rotate(-32)">
+              <use class="coin" href="#coin" />
+            </g>
+            <g transform="translate(491 242) rotate(28)">
+              <use class="coin second" href="#coin" />
+            </g>
+            <g transform="translate(281 29)">
+              <use href="#spark" class="spark" />
+            </g>
+            <g transform="translate(552 146)">
+              <use href="#spark" class="spark" />
+            </g>
+            <g transform="translate(55 188)">
+              <use href="#spark" class="spark" />
+            </g>
+            <path
+              d="M140 62l-14-16m34 4-5-23m355 158 19 11m-25 3 9 15"
+              fill="none"
+            />
+          </svg>
         </section>
+        <section id="month" class="panel"></section>
+        <section id="budget" class="panel" hidden></section>
+      </div>
+      <section id="hub" hidden>
+        <div class="shortcuts" id="tiles"></div>
+        <div class="columns">
+          <section class="panel" id="agenda"></section>
+          <section class="panel" id="board"></section>
+        </div>
+      </section>
+      <section class="columns" id="finance" hidden>
         <section class="panel history">
           <div class="top">
             <h2>История операций</h2>
@@ -212,11 +187,118 @@
               ><button>Возвраты</button>
             </div>
           </div>
+          <div class="search">
+            <input
+              type="search"
+              id="query"
+              placeholder="Поиск по истории"
+              aria-label="Поиск по истории"
+            />
+            <select id="period" aria-label="Месяц истории">
+              <option value="">Все месяцы</option>
+            </select>
+            <button
+              id="csv"
+              title="Скачать выбранные операции в CSV"
+              aria-label="Скачать CSV"
+            >
+              <i data-icon="download"></i>
+            </button>
+          </div>
           <div id="list"></div>
         </section>
-      </div>
+        <div class="stack">
+          <section class="panel" id="bills"></section>
+          <section class="panel" id="stats"></section>
+        </div>
+      </section>
+      <section id="workspace" hidden>
+        <div id="mast"></div>
+        <div class="columns">
+          <div class="stack">
+            <section class="panel" id="workList"></section>
+            <section class="panel" id="past"></section>
+          </div>
+          <div class="stack">
+            <section class="panel" id="tools"></section>
+            <section class="panel" id="extraTools"></section>
+          </div>
+        </div>
+      </section>
     </main>
-    <dialog>
+    <div id="toast" role="status" hidden></div>
+    <dialog id="expense" aria-labelledby="heading">
+      <div class="top">
+        <h2 id="heading">Новая операция</h2>
+        <button id="cancel" aria-label="Закрыть">×</button>
+      </div>
+      <div id="source" hidden></div>
+      <form id="entry">
+        <div class="tabs" id="kinds">
+          <button type="button"><i data-icon="bag"></i>Расход</button
+          ><button type="button">
+            <i data-icon="transfer"></i>Возврат долга
+          </button>
+        </div>
+        <label id="what"
+          >Что купили?<input
+            id="title"
+            maxlength="100"
+            placeholder="Например, мусорные пакеты"
+            required
+        /></label>
+        <div class="pair">
+          <label
+            >Сумма<span class="money"
+              ><input
+                required
+                inputmode="decimal"
+                placeholder="0.00"
+                id="amount"
+              /><b>CHF</b></span
+            ></label
+          >
+          <label>Дата<input type="date" required id="date" /></label>
+        </div>
+        <div>
+          <span id="who">Кто оплатил?</span>
+          <div class="choice" id="payers">
+            <button type="button"><img src="/v.svg" />Виталик</button
+            ><button type="button"><img src="/s.svg" />Саня</button>
+          </div>
+        </div>
+        <label id="how"
+          >Как разделить?<select id="split">
+            <option value="half">Поровну (50/50)</option>
+            <option value="other">За другого</option>
+            <option value="custom">Своя доля</option>
+            <option value="receipt">По позициям чека</option>
+          </select></label
+        >
+        <fieldset id="receipt" hidden disabled>
+          <legend>Позиции чека</legend>
+          <p>
+            Укажите общую сумму выше. Можно внести только личные покупки,
+            остаток разделим поровну.
+          </p>
+          <div id="lines"></div>
+          <button type="button" id="addLine">
+            <i data-icon="plus"></i>Ещё позиция
+          </button>
+          <p id="remainder" aria-live="polite"></p>
+        </fieldset>
+        <label id="categoryLabel"
+          >Категория<select id="category"></select
+        ></label>
+        <label hidden id="extra"
+          ><span></span
+          ><input inputmode="decimal" id="share" placeholder="0.00"
+        /></label>
+        <div hidden id="preview"></div>
+        <button class="primary" id="save">＋ Добавить расход</button>
+      </form>
+    </dialog>
+    <dialog id="modal" aria-labelledby="modalTitle">
       <div class="top">
         <h2 id="modalTitle"></h2>
         <button id="close" aria-label="Закрыть">×</button>

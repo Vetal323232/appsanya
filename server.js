@@ -4,6 +4,7 @@ const { randomBytes } = require("node:crypto");
 const fs = require("node:fs");
 const { DatabaseSync } = require("node:sqlite");
 const qr = require("qrcode");
+const receiptShare = require("./public/split");
 process.chdir(__dirname);
 const db = new DatabaseSync(process.env.LEDGER_DB || "ledger.sqlite");
 db.exec(
@@ -17,6 +18,13 @@ const port = Number(process.env.PORT || 3210);
 const assets = {
   "/": "index.html",
   "/app.js": "app.js",
+  "/split.js": "split.js",
+  "/home.js": "home.js",
+  "/home.css": "home.css",
+  "/buy.svg": "buy.svg",
+  "/chore.svg": "chore.svg",
+  "/bill.svg": "bill.svg",
+  "/event.svg": "event.svg",
   "/style.css": "style.css",
   "/display.woff2":
     "../node_modules/@fontsource-variable/unbounded/files/unbounded-latin-wght-normal.woff2",
@@ -48,7 +56,10 @@ function valid(e) {
     Number.isInteger(e.amount) &&
     e.amount > 0 &&
     e.amount <= 99999999 &&
-    ["half", "other", "custom"].includes(e.split) &&
+    ["half", "other", "custom", "receipt"].includes(e.split) &&
+    (e.split !== "receipt" ||
+      (e.kind === "expense" &&
+        receiptShare(e.amount, e.payer, e.lines) === e.share)) &&
     Number.isInteger(e.share) &&
     e.share >= 0 &&
     e.share <= e.amount &&
@@ -61,10 +72,11 @@ function valid(e) {
     Number.isFinite(Date.parse(e.date))
   );
 }
+const home = require("./household.js").household(db, valid);
 const local = "127.0.0.1:" + port;
 http
   .createServer(async (req, res) => {
-    const path = req.url;
+    const path = req.url.split("?")[0];
     const json = (data, status = 200) => {
       res.writeHead(status, { "Content-Type": "application/json" });
       res.end(JSON.stringify(data));
@@ -105,39 +117,23 @@ http
           ),
         );
       }
-      if (path !== "/entries") return json(null, 404);
-      if (req.method !== "GET") {
+      if (path === "/entries" && req.method === "GET")
+        return json(home.state().entries);
+      if (path !== "/state") return json(null, 404);
+      if (req.method === "POST") {
         let body = "";
         req.setEncoding("utf8");
         for await (const chunk of req) {
           body += chunk;
-          if (body.length > 4096) return json(null, 413);
+          if (body.length > 65536) return json(null, 413);
         }
-        const e = JSON.parse(body);
-        if (req.method === "DELETE")
-          db.prepare("DELETE FROM entries WHERE id=?").run(e.id);
-        else if (req.method === "POST" && valid(e)) {
-          const { id, ...entry } = e;
-          if (id) {
-            if (
-              !db
-                .prepare("UPDATE entries SET value=? WHERE id=?")
-                .run(JSON.stringify(entry), id).changes
-            )
-              return json(null, 409);
-          } else
-            db.prepare("INSERT INTO entries(value) VALUES(?)").run(
-              JSON.stringify(entry),
-            );
-        } else return json(null, 400);
-      }
-      json(
-        db
-          .prepare("SELECT * FROM entries ORDER BY id DESC")
-          .all()
-          .map((row) => ({ ...JSON.parse(row.value), id: row.id })),
-      );
+        home.commit(JSON.parse(body));
+      } else if (req.method !== "GET") return json(null, 405);
+      json(home.state());
     } catch (error) {
+      if (error.status) return json(null, error.status);
+      if (error instanceof SyntaxError || error instanceof TypeError)
+        return json(null, 400);
       console.error(error.message);
       json(null, 500);
     }

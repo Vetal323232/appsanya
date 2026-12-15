@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 170"><g stroke="#101011" stroke-width="4.5" fill="#fffcf0" stroke-linecap="round" stroke-linejoin="round"><defs><path id="s" fill="#101011" stroke="none" d="M0-16Q2-2 14 0Q2 2 0 16Q-2 2-14 0Q-2-2 0-16Z"/></defs><use href="#s" x="20" y="56"/><use href="#s" x="161" y="84"/>
+<g transform="rotate(11 90 85)">
+<g transform="rotate(15 108 60)">
+<rect x="97" y="4" width="32" height="116" rx="16" fill="#ffad55"/>
+<path d="m98 26 14 5m-15 12 14 5m-14 12 14 5" stroke-width="4"/></g>
+<path fill="#c2ff45" d="M81 91Q33 60 32 36Q30 11 58 30Q61 5 75 14Q90 18 85 43Q108 21 105 47Q103 60 92 84Z"/><path d="m55 42 26 39"/>
+<path d="M32 74V55l8-12h25l10 14v26" fill="#fffcf0"/><path d="M32 55h43M58 55v20M65 44l-7 11" fill="none"/>
+<path fill="#111" d="M28 73H151L139 151H46Z"/>
+<path d="M24 68H147L134 146H39Z"/>
+<rect x="20" y="66" width="131" height="14" rx="6" fill="#b69aff"/>
+<path d="M61 94Q61 148 110 94" fill="none" stroke-width="6"/>
+<circle cx="61" cy="94" r="4" fill="#101011"/><circle cx="110" cy="94" r="4" fill="#101011"/></g></g></svg>
