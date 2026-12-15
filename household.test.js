@@ -55,5 +55,26 @@ assert.throws(
     }),
   { status: 400 },
 );
+commit({ action: "item", data: buy, actor: 0 });
+assert.equal(state(0).news.length, 0);
+const [first] = state(1).news;
+assert.equal(first.change.title, "Кофе");
+commit({ action: "deleteItem", data: state().items[0], actor: 0 });
+assert.throws(() => commit({ ...checkout, actor: 0 }), { status: 409 });
+assert.equal(state(1).news.length, 2);
+commit({ action: "readUpdates", through: first.id, actor: 1 });
+assert.equal(state(1).news.length, 1);
+assert.equal(state(1).news[0].change.label, "Удалено");
+commit({
+  action: "flat",
+  op: "guest",
+  data: { title: "Встреча", count: 3, date: "2028-01-31" },
+  rev: state().flat.rev,
+  actor: 1,
+});
+assert.equal(state(0).news[0].change.title, "Встреча");
+assert.equal(state(1).news.length, 1);
+for (let i = 0; i < 62; i++) commit({ action: "item", data: buy, actor: 0 });
+assert.equal(state(1).news.length, 60);
 db.close();
 console.log("Dates, stale edits, rollback OK");

@@ -65,6 +65,7 @@ const categories = [
 ];
 for (const cat of categories) $("category").add(new Option(cat, cat));
 let items = [],
+  news = [],
   links = [],
   busy = false,
   lastDay = "",
@@ -195,7 +196,7 @@ async function api(path, method = "GET", body) {
     method,
     headers: window.cloudMode
       ? { "X-Flat": "1" }
-      : { Authorization: "Bearer " + key },
+      : { Authorization: "Bearer " + key, "X-Resident": String(me()) },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(6000),
   });
@@ -229,11 +230,13 @@ async function refresh(command) {
     if (
       command ||
       lastDay !== today() ||
-      JSON.stringify({ entries: rows, items, flat }) !== JSON.stringify(updated)
+      JSON.stringify({ entries: rows, items, flat, news }) !==
+        JSON.stringify(updated)
     ) {
       rows = updated.entries;
       items = updated.items;
       flat = updated.flat;
+      news = updated.news || [];
       lastDay = today();
       render();
     }

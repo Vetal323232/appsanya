@@ -1429,3 +1429,57 @@ input[type="checkbox"] {
     font-size: 16px;
   }
 }
+.updates:not(:empty) {
+  margin-top: var(--gap);
+}
+.newsOpen,
+#content .updateRow {
+  width: 100%;
+  text-align: left;
+  justify-content: space-between;
+  gap: 13px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.newsOpen {
+  border: 0;
+  padding: 15px 16px;
+}
+.newsOpen img {
+  width: 36px;
+}
+.newsOpen span,
+#content .updateRow span {
+  flex: 1;
+  min-width: 0;
+}
+.newsOpen {
+  border-radius: 16px;
+}
+.newsOpen strong,
+.updateRow strong {
+  display: block;
+}
+.newsOpen small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+}
+.newsOpen strong,
+.newsOpen i,
+.updateRow i {
+  color: var(--lime);
+}
+.newsOpen small,
+.updateRow small {
+  font-size: 13px;
+  margin: 3px 0;
+}
+#content .updateRow {
+  margin: 0;
+  padding: 14px 0;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--line);
+}

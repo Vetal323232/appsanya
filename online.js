@@ -32,9 +32,108 @@ async function refreshRatings() {
 }
 document.addEventListener("visibilitychange", refreshRatings);
 setInterval(refreshRatings, 60000);
+function eloTime(at) {
+  return new Date(at).toLocaleString("ru-RU", {
+    timeZone: "Europe/Zurich",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+function eloLink(box, text, href) {
+  const a = append(box, "a", text);
+  a.href = href;
+  a.target = "_blank";
+  a.rel = "noopener noreferrer";
+}
+function eloDelta(row, history, i) {
+  if (i < 1) return;
+  const delta = history[i].elo - history[i - 1].elo;
+  node(
+    row,
+    "span",
+    delta > 0 ? "eloUp" : "eloDown",
+    delta > 0 ? "+" + delta : "−" + Math.abs(delta),
+  );
+}
+function eloSheet(player) {
+  const { nickname, history = [], peak, since, updated, stale } = player;
+  show(nickname, "Динамика Elo · CS2");
+  const box = $("content");
+  if (history.length) {
+    const line = node(box, "div", "eloLine");
+    append(line, "strong", player.elo + " Elo");
+    eloDelta(line, history, history.length - 1);
+    append(
+      box,
+      "p",
+      "Рекорд с " +
+        new Date(since).toLocaleDateString("ru-RU", {
+          timeZone: "Europe/Zurich",
+        }) +
+        " · " +
+        peak +
+        " Elo",
+    );
+    if (history.length > 1) {
+      const values = history.map((h) => h.elo);
+      const min = Math.min(...values),
+        max = Math.max(...values);
+      const chart = document.createElementNS(
+        "http://www.w3.org/2000/svg",
+        "svg",
+      );
+      chart.setAttribute("viewBox", "0 0 320 82");
+      chart.setAttribute("aria-hidden", "true");
+      chart.setAttribute("class", "eloChart");
+      const path = document.createElementNS(chart.namespaceURI, "polyline");
+      path.setAttribute(
+        "points",
+        values
+          .map(
+            (v, i) =>
+              5 +
+              (310 * i) / (values.length - 1) +
+              "," +
+              (76 - (70 * (v - min)) / (max - min)),
+          )
+          .join(" "),
+      );
+      chart.append(path);
+      box.append(chart);
+    }
+    hint(
+      box,
+      history.length === 1
+        ? "Первый замер. Когда Elo изменится, здесь появится график."
+        : "Разница между замерами. За это время могло пройти несколько матчей.",
+    );
+    if (stale)
+      hint(box, "Нет новых данных. Последняя проверка · " + eloTime(updated));
+    const log = node(box, "div", "eloLog");
+    for (let i = history.length - 1; i >= 0; i--) {
+      const row = node(log, "div", "eloLine");
+      append(row, "small", eloTime(history[i].at));
+      append(row, "b", history[i].elo);
+      eloDelta(row, history, i);
+    }
+  } else hint(box, "Пока нет данных о рейтинге.");
+  eloLink(
+    append(box, "p"),
+    "Открыть профиль FACEIT ↗",
+    "https://www.faceit.com/ru/players/" + encodeURIComponent(nickname),
+  );
+  if (faceitState.source === "elotrack")
+    eloLink(
+      append(box, "p"),
+      "Источник · elotrack ↗",
+      "https://elotrack.eu/obs-widget",
+    );
+}
 function drawRatings() {
   ratings.replaceChildren();
-  const { players, status, updated } = faceitState;
+  const { players, status, updated } = faceitState || {};
   if (status === "disabled" || !players) return;
   const top = node(ratings, "div", "top");
   append(top, "h2", "FACEIT · CS2");
@@ -46,23 +145,15 @@ function drawRatings() {
     : "";
   btn(
     top,
-    status === "ok"
-      ? "Обновлено в " + clock
-      : status === "setup" && me() === 0
-        ? "Подключить"
-        : "Подробнее",
+    status === "ok" ? "Обновлено в " + clock : "Подробнее",
     faceitSettings,
     "ratingSetup",
     "next",
   );
   const grid = node(ratings, "div", "ratingPair");
   for (const [idx, player] of players.entries()) {
-    const link = node(grid, "a", "rating");
-    link.href =
-      "https://www.faceit.com/ru/players/" +
-      encodeURIComponent(player.nickname);
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
+    const link = btn(grid, "", () => eloSheet(player), "rating");
+    link.setAttribute("aria-haspopup", "dialog");
     append(link, "strong", player.nickname);
     append(link, "small", names[idx]);
     const score = node(link, "div", "score");
@@ -78,9 +169,7 @@ function drawRatings() {
         ? "Нет профиля"
         : player.status === "unrated"
           ? "Нет рейтинга"
-          : status === "setup"
-            ? "Открыть профиль"
-            : "Нет данных";
+          : "Нет данных";
     append(score, "span", caption);
     if (lvl) {
       const limits = [
@@ -102,40 +191,66 @@ function drawRatings() {
               " Elo"
           : "Максимальный уровень",
       );
+      const line = node(
+        link,
+        "small",
+        "eloLine",
+        player.history?.length > 1 ? "Рекорд " + player.peak : "Первый замер",
+      );
+      if (player.history?.length > 1)
+        eloDelta(line, player.history, player.history.length - 1);
+      if (player.stale)
+        append(
+          link,
+          "small",
+          player.updated ? "За " + eloTime(player.updated) : "Нет обновления",
+        );
     }
   }
-  if (status !== "setup" && status !== "ok")
+  if (status !== "ok")
     hint(
       ratings,
-      "Обновить Elo не удалось." +
-        (updated
-          ? " Данные за " + new Date(updated).toLocaleString("ru-RU") + "."
-          : ""),
+      status === "invalid"
+        ? "Проверь ключ FACEIT в настройках."
+        : "Часть данных недоступна. Повторим запрос автоматически.",
     );
 }
 function faceitSettings() {
-  const connected = !!faceitState?.updated;
+  const connected = faceitState?.source === "faceit";
   show(
     "FACEIT · CS2",
-    connected
-      ? "Во время просмотра главной рейтинг обновляется примерно раз в пять минут."
-      : "Один серверный ключ FACEIT подключит рейтинг обоих игроков.",
+    "На открытой главной проверяем Elo примерно раз в пять минут. Нажми на игрока, чтобы увидеть последние 40 замеров с изменениями и рекорд с начала наблюдений.",
   );
   const box = $("content");
-  if (me() !== 0) {
-    if (!connected) hint(box, "Подключить рейтинг можно в профиле Виталика.");
-    return;
+  if (connected) hint(box, "Источник данных · FACEIT Data API");
+  else {
+    eloLink(
+      append(box, "p"),
+      "Источник · elotrack ↗",
+      "https://elotrack.eu/obs-widget",
+    );
+    hint(
+      box,
+      "Для проверки нужны только публичные ники. Вход в FACEIT не требуется. Данные могут обновляться с задержкой.",
+    );
   }
-  const help = append(box, "p");
-  const portal = append(help, "a", "Открыть FACEIT Developers");
-  portal.href = "https://developers.faceit.com/";
-  portal.rel = "noopener noreferrer";
-  portal.target = "_blank";
+  if (me() !== 0) return;
+  const options = node(box, "details", "eloOptions");
+  append(
+    options,
+    "summary",
+    connected ? "Управление ключом FACEIT" : "Свой ключ FACEIT · необязательно",
+  );
+  eloLink(
+    append(options, "p"),
+    "Открыть FACEIT Developers ↗",
+    "https://developers.faceit.com/",
+  );
   hint(
-    box,
+    options,
     "В App Studio создай приложение. Открой API Keys и создай ключ Server side для Data API. Ключ сохранится в зашифрованном виде на сервере.",
   );
-  const form = node(box, "form", "editor");
+  const form = node(options, "form", "editor");
   const input = field(
     form,
     "apiKey",
@@ -161,7 +276,7 @@ function faceitSettings() {
     save.disabled = true;
     try {
       const result = await api("faceit", "POST", payload);
-      if (!["ok", "setup"].includes(result.status)) {
+      if (!["ok", "removed"].includes(result.status)) {
         toast(
           {
             invalid: "Проверь серверный ключ FACEIT",
@@ -174,9 +289,12 @@ function faceitSettings() {
       }
       input.value = "";
       ratingsVersion++;
-      faceitState = result;
-      checkedAt = Date.now();
+      faceitState = payload.remove
+        ? { ...faceitState, source: "elotrack" }
+        : result;
+      checkedAt = payload.remove ? 0 : Date.now();
       drawRatings();
+      if (payload.remove) refreshRatings();
       if (form.isConnected) modal.close();
       toast(payload.remove ? "Ключ удалён" : "FACEIT подключён");
     } catch {
@@ -191,10 +309,14 @@ function faceitSettings() {
   };
   if (connected)
     btn(
-      box,
-      "Отключить FACEIT",
+      options,
+      "Вернуться к elotrack",
       () => {
-        if (confirm("Удалить ключ и сохранённый рейтинг для обоих профилей?"))
+        if (
+          confirm(
+            "Удалить ключ и получать Elo через elotrack? История сохранится.",
+          )
+        )
           changeKey({ remove: true });
       },
       "danger",

@@ -12,7 +12,7 @@ function sqlite(storage) {
     transactionSync: (fn) => storage.transactionSync(fn),
     prepare(query) {
       return {
-        all: () => exec(query).toArray(),
+        all: (...args) => exec(query, ...args).toArray(),
         get: (id) => exec(query, id).toArray()[0],
         run(...args) {
           if (query.startsWith("INSERT"))
@@ -59,7 +59,7 @@ export class House extends DurableObject {
         const data = JSON.parse(body);
         this.home.commit({ ...data, actor: auth.owner });
       } else if (request.method !== "GET") return reply(null, 405);
-      return reply(this.home.state());
+      return reply(this.home.state(auth.owner));
     } catch (err) {
       return reply(null, err.status || 400);
     }

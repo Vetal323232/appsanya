@@ -120,6 +120,7 @@ function nextDate(item, done) {
 }
 
 function household(db, validEntry) {
+  const feed = require("./activity").activity(db);
   const flat = require("./living").living(db);
   db.exec(
     "CREATE TABLE IF NOT EXISTS items(id INTEGER PRIMARY KEY AUTOINCREMENT,value TEXT NOT NULL)",
@@ -132,10 +133,11 @@ function household(db, validEntry) {
       .prepare("SELECT * FROM " + table + " ORDER BY id DESC")
       .all()
       .map(unpack);
-  const state = () => ({
+  const state = (owner) => ({
     entries: all("entries"),
     items: all("items"),
     flat: flat.read(),
+    ...([0, 1].includes(owner) ? { news: feed.list(owner) } : {}),
   });
   function find(table, ref) {
     check(Number.isSafeInteger(ref.id));
@@ -177,7 +179,7 @@ function household(db, validEntry) {
     if (action === "deleteEntry" || action === "deleteItem") {
       check(old);
       db.prepare("DELETE FROM " + table + " WHERE id=?").run(old.id);
-      return;
+      return { item: old, old };
     }
     if (action === "item") {
       check(!old?.done);
@@ -191,15 +193,15 @@ function household(db, validEntry) {
           409,
         );
       }
-      store("items", item, old);
-      return;
+      const id = store("items", item, old);
+      return { item: { ...item, id }, old };
     }
     if (action === "finish") {
       check(
         old && ["buy", "meal", "event", "stock", "chore"].includes(old.type),
       );
       finish(old, by, done);
-      return;
+      return { item: old, old };
     }
     if (action === "entry") {
       check(
@@ -251,29 +253,48 @@ function household(db, validEntry) {
         old,
       );
       for (const item of sources) finish(item, payer, date, entryId);
-      return;
+      return { item: { id: entryId, kind, title, amount, date }, old };
     }
     check(false);
   }
   function apply(command) {
-    if (command.action === "flat") return flat.save(command);
+    if (command.action === "flat") {
+      const before = command.op === "tick" ? flat.read() : null;
+      flat.save(command);
+      return { before, flat: flat.read() };
+    }
     if (command.action === "batch") {
       check(
         Array.isArray(command.data) &&
           command.data.length > 0 &&
           command.data.length <= 300,
       );
+      const titles = [];
       for (const item of command.data) {
         check(["item", "finish"].includes(item.action));
-        change(item);
+        titles.push(change(item).item.title);
       }
-    } else change(command);
+      return { titles };
+    } else return change(command);
   }
   function commit(command) {
-    if (db.transactionSync) return db.transactionSync(() => apply(command));
+    const write = () => {
+      const actor = command.actor;
+      if (command.action === "readUpdates") {
+        check(
+          [0, 1].includes(actor) &&
+            Number.isSafeInteger(command.through) &&
+            command.through > 0,
+        );
+        return feed.read(actor, command.through);
+      }
+      const result = apply(command);
+      if ([0, 1].includes(actor)) feed.add(command, result);
+    };
+    if (db.transactionSync) return db.transactionSync(write);
     db.exec("BEGIN IMMEDIATE");
     try {
-      apply(command);
+      write();
       db.exec("COMMIT");
     } catch (error) {
       db.exec("ROLLBACK");

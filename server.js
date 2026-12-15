@@ -98,6 +98,7 @@ http
       if (path === "/entries" && req.method === "GET")
         return json(home.state().entries);
       if (path !== "/state") return json(null, 404);
+      const owner = req.headers["x-resident"] === "1" ? 1 : 0;
       if (req.method === "POST") {
         let body = "";
         req.setEncoding("utf8");
@@ -105,9 +106,14 @@ http
           body += chunk;
           if (body.length > 65536) return json(null, 413);
         }
-        home.commit(JSON.parse(body));
+        const command = JSON.parse(body);
+        home.commit({
+          ...command,
+          actor:
+            req.headers["x-resident"] == null ? (command.actor ?? 0) : owner,
+        });
       } else if (req.method !== "GET") return json(null, 405);
-      json(home.state());
+      json(home.state(owner));
     } catch (error) {
       if (error.status) return json(null, error.status);
       if (error instanceof SyntaxError || error instanceof TypeError)

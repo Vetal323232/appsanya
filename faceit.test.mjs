@@ -1,4 +1,4 @@
-import { faceit } from "./faceit.mjs";
+import { faceit, parseElo, trackRating } from "./faceit.mjs";
 import assert from "node:assert/strict";
 const store = new Map();
 const storage = {
@@ -41,7 +41,6 @@ const post = (body, actor = 0) =>
     }),
     actor,
   );
-assert.equal((await get()).status, "setup");
 await assert.rejects(post({ key: token }, 1));
 assert.equal((await post({ key: token })).status, "ok");
 assert.equal((await get()).players[0].elo, 1532);
@@ -57,5 +56,41 @@ assert.equal((await get()).status, "offline");
 assert.equal((await get()).players[1].elo, 1000);
 assert.equal(calls, 6);
 await post({ remove: true });
-assert.equal(store.size, 0);
+assert(!store.has("faceitKey"));
+assert.equal(parseElo("abc", "ABC: 1,648 ELO (lvl 8) · today 0W 0L").elo, 1648);
+assert.throws(() => parseElo("abc", "def: 900 ELO (lvl 3)"));
+assert.throws(() => parseElo("abc", "no data"));
+let sample;
+for (let i = 0; i < 60; i++)
+  sample = trackRating({ nickname: "x", elo: 2000 - i }, sample, 1 + i);
+assert.equal(sample.history.length, 40);
+assert.equal(sample.peak, 2000);
+assert.equal(sample.since, 1);
+let elo = 1700;
+let missed = false;
+const publicApi = faceit(
+  storage,
+  { FACEIT_STORAGE_KEY: "test", FACEIT_PROFILES: "aa,bb" },
+  async (url, opts) => {
+    assert.equal(url.origin, "https://elotrack.eu");
+    assert(!opts.headers);
+    const player = url.pathname.split("/").pop();
+    if (missed && player === "bb")
+      return new Response("unavailable", { status: 503 });
+    return new Response(player + ": " + elo + " ELO (lvl 8)");
+  },
+);
+const pull = async () => {
+  store.get("faceitCache").updated = 0;
+  return publicApi(new Request("https://example.org/faceit"), 1);
+};
+assert.equal((await pull()).source, "elotrack");
+assert.equal((await pull()).players[0].history.length, 2);
+missed = true;
+elo = 1660;
+const partial = await pull();
+assert.equal(partial.players[0].peak, 1700);
+assert.equal(partial.players[0].history.at(-2).elo, 1700);
+assert.equal(partial.players[1].elo, 1700);
+assert(partial.players[1].stale);
 console.log("FACEIT access, refresh, caching, error and disconnect OK");

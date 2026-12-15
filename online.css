@@ -78,6 +78,12 @@
   margin-top: 10px;
 }
 .rating {
+  border: none;
+  border-radius: 0;
+  text-align: left;
+  background: transparent;
+  overflow-wrap: anywhere;
+  min-width: 0;
   color: var(--white);
   text-decoration: none;
   display: block;
@@ -90,6 +96,74 @@
 }
 .rating strong {
   font: 650 16px var(--display);
+}
+.rating:hover {
+  background: transparent;
+}
+.eloLine,
+.rating .eloLine {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+.eloLine strong {
+  font: 700 26px var(--display);
+}
+.eloUp,
+.eloDown {
+  font-weight: 800;
+}
+.eloUp {
+  color: var(--lime);
+}
+.eloDown {
+  color: #ffa78f;
+}
+.eloChart {
+  display: block;
+  width: 100%;
+  margin: 16px 0;
+  stroke: #ff873f;
+  stroke-width: 3.5;
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.eloLog {
+  margin-top: 16px;
+  max-height: 33vh;
+  overflow-y: auto;
+}
+.eloLog .eloLine {
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+.eloLog small {
+  flex: 1;
+  margin: 0;
+  font-size: 13px;
+}
+.eloLog span {
+  min-width: 40px;
+  text-align: right;
+}
+.eloOptions summary {
+  padding: 14px 0;
+  cursor: pointer;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .eloChart polyline {
+    stroke-dasharray: 3500;
+    animation: eloDraw 0.6s ease-out;
+  }
+  @keyframes eloDraw {
+    from {
+      stroke-dashoffset: 3500;
+    }
+  }
 }
 .rating:hover strong {
   text-decoration: underline;

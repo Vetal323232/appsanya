@@ -205,9 +205,11 @@ $("profile").onclick = () => {
       name,
       () => {
         localStorage.resident = n;
+        news = [];
         profile();
         modal.close();
         renderHome();
+        refresh();
         toast("Профиль · " + name);
       },
       n === me() ? "primary" : "",
@@ -271,6 +273,7 @@ function daySheet(date) {
     btn(area, meta[type][1], () => editor(type, { date }), "", "plus");
 }
 const homeSections = [
+  ["news", "#updates", "С прошлого визита"],
   ["now", ".nowList", "Сегодня и просроченные дела"],
   ["quick", ".quickFlat", "Дежурство, вывоз, правила и гости"],
   ["tasks", ".flatSide", "Моя уборка"],
@@ -299,7 +302,7 @@ function homeSettings() {
   const options = node(form, "div", "chips");
   btn(options, "Только главное", () => {
     for (const input of checks)
-      input.checked = ["now", "quick", "tasks"].includes(input.name);
+      input.checked = ["news", "now", "quick", "tasks"].includes(input.name);
   });
   btn(options, "Показать всё", () =>
     checks.forEach((input) => (input.checked = true)),
@@ -341,9 +344,110 @@ function applyHomeSettings() {
   if (window.cloudMode) refreshRatings();
 }
 btn($("hub"), "Настроить главную", homeSettings, "homeSetup", "filter");
+const updates = node($("hub"), "section", "updates");
+updates.id = "updates";
+$("hub").prepend(updates);
+const changeSections = {
+  entry: "Деньги",
+  budget: "Бюджет",
+  bill: "Счета",
+  chore: "Дела",
+  week: "Уборка",
+  buy: "Покупки",
+  note: "Доска",
+  guest: "Гости",
+  rules: "Правила",
+  event: "Планы",
+  meal: "Меню",
+  stock: "Запасы",
+};
+function openChange(change) {
+  const { section, id } = change;
+  if (section === "week") return goWeek(id);
+  if (section === "guest") return guestSheet(id);
+  if (section === "rules") return rulesSheet();
+  const entry = section === "entry";
+  const item = (entry ? rows : items).find((i) => i.id === id);
+  if (item)
+    return entry
+      ? details(item)
+      : item.done
+        ? archiveSheet(item)
+        : editor(item.type, item);
+  if (id != null) return toast("Эта запись уже удалена", true);
+  modal.close();
+  route("buy");
+}
+function newsSheet() {
+  if (!news.length) return;
+  const through = news[0].id;
+  show(
+    "С прошлого визита",
+    "Изменения от " +
+      (me() ? "Виталика" : "Сани") +
+      ". Нажми на запись, чтобы открыть её.",
+  );
+  const area = $("content");
+  btn(
+    area,
+    "Отметить прочитанным",
+    () => commit({ action: "readUpdates", through }, "Сводка прочитана"),
+    "flat",
+    "check",
+  );
+  for (const { change: c, at } of news) {
+    const row = btn(area, "", () => openChange(c), "updateRow");
+    const text = append(row, "span");
+    const time = new Date(at).toLocaleTimeString("ru-RU", {
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: "Europe/Zurich",
+    });
+    append(
+      text,
+      "small",
+      changeSections[c.section] +
+        " · " +
+        when(Flat.local(new Date(at))) +
+        ", " +
+        time,
+    );
+    append(text, "strong", [c.label, c.title].filter(Boolean).join(" · "));
+    const info = [];
+    if (c.amount != null)
+      info.push(
+        (c.oldAmount != null ? money(c.oldAmount) + " → " : "") +
+          money(c.amount),
+      );
+    if (c.date && (!c.amount || c.oldDate))
+      info.push((c.oldDate ? when(c.oldDate) + " → " : "") + when(c.date));
+    if (info.length) append(text, "small", info.join(" · "));
+    icon(row, "next");
+  }
+}
+function renderNews() {
+  updates.replaceChildren();
+  if (!news.length) return;
+  const b = btn(updates, "", newsSheet, "newsOpen");
+  const img = append(b, "img");
+  img.src = me() ? "/v.svg" : "/s.svg";
+  img.alt = names[1 - me()];
+  const span = append(b, "span");
+  append(span, "strong", "С прошлого визита · " + news.length);
+  const latest = news[0].change;
+  append(
+    span,
+    "small",
+    [latest.label, latest.title, latest.amount ? money(latest.amount) : ""]
+      .filter(Boolean)
+      .join(" · "),
+  );
+  icon(b, "next");
+}
 function renderHome() {
   $("overview").inert = !lastDay;
   if (currentPage === "home") {
+    renderNews();
     calendar(clear("month"));
     renderFlat();
     const tiles = clear("tiles");
