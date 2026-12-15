@@ -647,5 +647,5 @@ async function init() {
   if ((await refresh()) && onboarding) $("profile").click();
   setInterval(() => {
     if (!document.hidden && !$("save").disabled) refresh();
-  }, 3500);
+  }, location.protocol==="https:"?15000:3500);
 }

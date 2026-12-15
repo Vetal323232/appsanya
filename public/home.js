@@ -1215,9 +1215,11 @@ function exportDates(events) {
     lines.map(fold).join("\r\n"),
   );
 }
-profile();
-route(requestedPage(), false);
-init();
+if(!document.querySelector('script[src="/online.js"]')){
+  profile();
+  route(requestedPage(), false);
+  init();
+}
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) refresh();
 });

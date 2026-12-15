@@ -4,7 +4,7 @@ const { randomBytes } = require("node:crypto");
 const fs = require("node:fs");
 const { DatabaseSync } = require("node:sqlite");
 const qr = require("qrcode");
-const receiptShare = require("./public/split");
+const valid = require("./valid");
 process.chdir(__dirname);
 const db = new DatabaseSync(process.env.LEDGER_DB || "ledger.sqlite");
 db.exec(
@@ -46,32 +46,6 @@ const types = {
   svg: "image/svg+xml",
   woff2: "font/woff2",
 };
-function valid(e) {
-  return (
-    ["expense", "payment"].includes(e.kind) &&
-    [0, 1].includes(e.payer) &&
-    typeof e.title === "string" &&
-    e.title.trim() &&
-    e.title.length <= 100 &&
-    Number.isInteger(e.amount) &&
-    e.amount > 0 &&
-    e.amount <= 99999999 &&
-    ["half", "other", "custom", "receipt"].includes(e.split) &&
-    (e.split !== "receipt" ||
-      (e.kind === "expense" &&
-        receiptShare(e.amount, e.payer, e.lines) === e.share)) &&
-    Number.isInteger(e.share) &&
-    e.share >= 0 &&
-    e.share <= e.amount &&
-    (e.kind === "payment" || e.split === "other"
-      ? e.share === e.amount
-      : e.split === "half"
-        ? e.share === Math.floor(e.amount / 2)
-        : true) &&
-    /^\d{4}-\d\d-\d\d$/.test(e.date) &&
-    Number.isFinite(Date.parse(e.date))
-  );
-}
 const home = require("./household.js").household(db, valid);
 const local = "127.0.0.1:" + port;
 http
@@ -139,3 +113,4 @@ http
     }
   })
   .listen(port, "0.0.0.0", () => console.log("http://" + local));
+

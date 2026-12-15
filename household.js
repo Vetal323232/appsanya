@@ -250,9 +250,7 @@ function household(db, validEntry) {
     }
     check(false);
   }
-  function commit(command) {
-    db.exec("BEGIN IMMEDIATE");
-    try {
+  function apply(command) {
       if (command.action === "batch") {
         check(
           Array.isArray(command.data) &&
@@ -264,6 +262,12 @@ function household(db, validEntry) {
           change(item);
         }
       } else change(command);
+  }
+  function commit(command) {
+    if(db.transactionSync)return db.transactionSync(()=>apply(command));
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      apply(command);
       db.exec("COMMIT");
     } catch (error) {
       db.exec("ROLLBACK");

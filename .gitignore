@@ -2,3 +2,8 @@ node_modules/
 *.sqlite*
 *.png
 .env
+
+.wrangler/
+.cloud-local/
+cloud-assets/
+.dev.vars*
